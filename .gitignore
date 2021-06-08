@@ -1,0 +1,9 @@
+/target/
+/web/node_modules/
+/web/dist/
+/artifacts/
+/tmp/
+*.log
+*.tmp
+.DS_Store
+.env
