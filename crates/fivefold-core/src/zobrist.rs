@@ -75,6 +75,11 @@ impl ZobristTable {
         self.stones[color.index()][coord.to_index(board_size)]
     }
 
+    #[inline]
+    pub fn turn_flip_key(&self) -> ZobristKey {
+        self.turn_black.xor(self.turn_white)
+    }
+
     /// Computes a full 128-bit Zobrist hash for `board` + `to_move` + `profile`.
     pub fn hash_board(&self, board: &Board, to_move: Option<Color>, profile_id: RuleProfileId) -> ZobristKey {
         let n = board.size();
