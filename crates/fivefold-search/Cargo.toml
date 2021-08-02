@@ -6,6 +6,9 @@ license.workspace = true
 
 [dependencies]
 fivefold-core = { path = "../fivefold-core" }
+fivefold-threat = { path = "../fivefold-threat" }
+fivefold-eval = { path = "../fivefold-eval" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+rand.workspace = true
