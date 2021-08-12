@@ -291,6 +291,9 @@ pub fn classify_threat_move(
     let mut cost_squares = Vec::new();
     let mut rest_squares = Vec::new();
 
+    // Only ClosedFour/OpenFour five-completions belong in `cost_squares` when the move is a Four;
+    // OpenThree promotion squares are only used when the move's primary category is OpenThree/DoubleThree.
+    let mut three_cost_squares = Vec::new();
     for (i, dir) in Direction::ALL.iter().copied().enumerate() {
         let class = &axes[i];
         let (dr, dc) = dir.delta();
@@ -340,20 +343,18 @@ pub fn classify_threat_move(
                 }
             }
             LinePattern::OpenThree => {
-                // In Renju for Black, ensure the three is a real open three (not apparent-only).
                 open_threes += 1;
                 threat_axes.push(dir);
                 for &off in &class.straight_four_promotion_offsets {
                     if let Some(q) = coord.step(dr, dc, i16::from(off), n) {
-                        if !cost_squares.contains(&q) {
-                            cost_squares.push(q);
+                        if !three_cost_squares.contains(&q) {
+                            three_cost_squares.push(q);
                         }
                         if !rest_squares.contains(&q) {
                             rest_squares.push(q);
                         }
                     }
                 }
-                // Include the outer blocking ends of the open three line.
                 for step in -4i16..=4i16 {
                     if step == 0 {
                         continue;
@@ -368,6 +369,7 @@ pub fn classify_threat_move(
             _ => {}
         }
     }
+    let _ = &three_cost_squares;
 
     // Refine Renju Black real vs apparent open threes when needed.
     if profile.has_forbidden_moves(attacker) && attacker == Color::Black && open_threes > 0 && fives == 0 {

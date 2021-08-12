@@ -183,9 +183,13 @@ pub fn choose_engine_action(
             return Some(opening_advice(state, root_zobrist_hex, Action::PlaceStone { coord }, res.score_cp, "Soosyrv-8 Move 4"));
         }
         OpeningPhase::SoosyrvPropose5 => {
-            let legal = state.legal_stone_coords();
+            let check_renju = state.profile.has_forbidden_moves(Color::Black);
+            let mut ranked = fivefold_core::renju::legal_squares_for_color(
+                &mut state.board,
+                Color::Black,
+                check_renju,
+            );
             let center = Coord::new(mid, mid);
-            let mut ranked = legal;
             ranked.sort_by_key(|c| c.chebyshev_dist(center));
             ranked.truncate(3.min(ranked.len()));
             return Some(opening_advice(

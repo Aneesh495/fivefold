@@ -82,7 +82,7 @@ pub fn run_semantic_negative_controls(
 
     let mut cases = Vec::new();
 
-    // Locate first proof file with at least one AndNode (for altered defense control) and any proof file.
+    // Locate first proof file with a reachable AndNode from root_id (for altered defense control).
     let ps_raw = fs::read(valid_bundle_dir.join("proof_summary.json")).map_err(|e| e.to_string())?;
     let ps: ProofBatchSummary = serde_json::from_slice(&ps_raw).map_err(|e| e.to_string())?;
     let mut and_proof_rel: Option<String> = None;
@@ -95,12 +95,7 @@ pub fn run_semantic_negative_controls(
             &fs::read(valid_bundle_dir.join(rel)).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
-        if cert
-            .dag
-            .nodes
-            .iter()
-            .any(|n| n.node_kind == ProofNodeKind::AndNode && !n.children.is_empty())
-        {
+        if find_reachable_and_node_id(&cert).is_some() {
             and_proof_rel = Some(rel.clone());
             break;
         }
@@ -114,14 +109,11 @@ pub fn run_semantic_negative_controls(
         let mut cert: ProofCertificate =
             serde_json::from_slice(&fs::read(&cert_path).map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())?;
-        if let Some(and_node) = cert
-            .dag
-            .nodes
-            .iter_mut()
-            .find(|n| n.node_kind == ProofNodeKind::AndNode && !n.children.is_empty())
-        {
-            and_node.children.pop();
-        } else if let Some(or_node) = cert.dag.nodes.iter_mut().find(|n| !n.children.is_empty()) {
+        if let Some(target_and_id) = find_reachable_and_node_id(&cert) {
+            if let Some(and_node) = cert.dag.nodes.iter_mut().find(|n| n.id == target_and_id) {
+                and_node.children.remove(0);
+            }
+        } else if let Some(or_node) = cert.dag.nodes.iter_mut().find(|n| n.id == cert.dag.root_id) {
             or_node.children.clear();
         }
         cert = cert.finalize_hash();
@@ -156,15 +148,13 @@ pub fn run_semantic_negative_controls(
         // Convert the root OR node's child into a bogus TerminalWin immediately after 1 move
         // on a board with no 5-in-a-row / double-four!
         let root_id = cert.dag.root_id;
-        if let Some(term) = cert
-            .dag
-            .nodes
-            .iter_mut()
-            .find(|n| n.id != root_id && n.node_kind != ProofNodeKind::TerminalWin)
-        {
-            term.node_kind = ProofNodeKind::TerminalWin;
-            term.children.clear();
-            term.reduction_lemma = ReductionLemma::TerminalFiveInARow;
+        let reachable_non_term = find_reachable_non_terminal_child_id(&cert);
+        if let Some(target_id) = reachable_non_term {
+            if let Some(term) = cert.dag.nodes.iter_mut().find(|n| n.id == target_id) {
+                term.node_kind = ProofNodeKind::TerminalWin;
+                term.children.clear();
+                term.reduction_lemma = ReductionLemma::TerminalFiveInARow;
+            }
         } else if let Some(root) = cert.dag.nodes.iter_mut().find(|n| n.id == root_id) {
             root.reduction_lemma = ReductionLemma::HeuristicCutoff;
         }
@@ -238,8 +228,9 @@ pub fn run_semantic_negative_controls(
             let mut rec: FivefoldRecord =
                 serde_json::from_slice(&fs::read(&target).map_err(|e| e.to_string())?)
                     .map_err(|e| e.to_string())?;
+            // Play on an already-occupied center square (7,7) to force an illegal transition!
             rec.actions.push(Action::PlaceStone {
-                coord: Coord::new(0, 0),
+                coord: Coord::new(7, 7),
             });
             fs::write(&target, serde_json::to_vec_pretty(&rec).map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())?;
@@ -362,4 +353,42 @@ pub fn run_semantic_negative_controls(
         all_passed: total_controls >= 4 && passed_controls == total_controls,
         cases,
     })
+}
+
+fn find_reachable_and_node_id(cert: &ProofCertificate) -> Option<u32> {
+    let mut stack = vec![cert.dag.root_id];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(id) = stack.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        if let Some(node) = cert.dag.nodes.iter().find(|n| n.id == id) {
+            if node.node_kind == ProofNodeKind::AndNode && !node.children.is_empty() {
+                return Some(id);
+            }
+            for e in &node.children {
+                stack.push(e.child_id);
+            }
+        }
+    }
+    None
+}
+
+fn find_reachable_non_terminal_child_id(cert: &ProofCertificate) -> Option<u32> {
+    let mut stack = vec![cert.dag.root_id];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(id) = stack.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        if let Some(node) = cert.dag.nodes.iter().find(|n| n.id == id) {
+            if id != cert.dag.root_id && node.node_kind != ProofNodeKind::TerminalWin {
+                return Some(id);
+            }
+            for e in &node.children {
+                stack.push(e.child_id);
+            }
+        }
+    }
+    None
 }
