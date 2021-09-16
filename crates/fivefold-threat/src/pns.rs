@@ -14,7 +14,6 @@ const PNS_INF: u32 = 100_000_000;
 /// Arena-allocated node for Allis Best-First Proof-Number Search (PNS).
 #[derive(Debug, Clone)]
 struct PnsNode {
-    id: u32,
     parent: Option<u32>,
     move_from_parent: Option<Coord>,
     to_move: Color,
@@ -69,7 +68,6 @@ pub fn solve_pns(
     let root_stones = extract_root_stones(board);
 
     let mut arena = vec![PnsNode {
-        id: 0,
         parent: None,
         move_from_parent: None,
         to_move: root_attacker,
@@ -194,7 +192,6 @@ pub fn solve_pns(
                         (1, 1, None)
                     };
                     arena.push(PnsNode {
-                        id: cid,
                         parent: Some(cur as u32),
                         move_from_parent: Some(m),
                         to_move: to_move.opponent(),
