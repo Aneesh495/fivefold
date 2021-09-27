@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use fivefold_core::{Board, BoardGeometry, Cell, Color, Coord, RuleProfile};
+use fivefold_core::{Board, BoardGeometry, Cell, Color, RuleProfile};
 use fivefold_threat::is_legal_stone;
 
 /// Tactical shape, connectivity, and Renju foul-pressure breakdown.
