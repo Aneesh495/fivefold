@@ -1,9 +1,20 @@
 pub mod alphabeta;
 pub mod engine;
 pub mod minimax;
+pub mod quiescence;
+pub mod small_solver;
+pub mod swap_evaluator;
 
 pub use alphabeta::{search_alpha_beta, AlphaBetaResult, EvalMode, RootCandidateAdvice, SearchLimits};
 pub use engine::{
     choose_engine_action, AdviceCertainty, EngineAdvice, EngineConfig, RootCandidateAdviceWrapper,
 };
 pub use minimax::{solve_minimax_exact, MinimaxOutcome, MinimaxResult};
+pub use quiescence::{search_threat_quiescence, QuiescenceReport};
+pub use small_solver::{
+    deduplicate_root_moves_by_d4, solve_small_board_cross_checked, SmallBoardExactReport,
+};
+pub use swap_evaluator::{
+    evaluate_swap_decision, rank_soosyrv_fifth_proposals, RankedFifthProposal,
+    SwapEvaluationReport,
+};
