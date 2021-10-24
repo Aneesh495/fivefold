@@ -7,14 +7,15 @@ use std::time::Instant;
 use clap::{Parser, Subcommand};
 
 use fivefold_arena::{
-    run_arena_campaign, run_audit_suite, run_full_acceptance_campaign, run_integrated_demo,
-    write_proof_bundle, ArenaConfig,
+    run_arena_campaign, run_audit_suite, run_benchmark_suite, run_full_acceptance_campaign,
+    run_integrated_demo, write_proof_bundle, ArenaConfig,
 };
 use fivefold_core::{validate_and_replay_record, FivefoldRecord, RuleProfile};
 use fivefold_eval::{run_three_seed_training_campaign, PolicyValueNet};
-use fivefold_search::{search_alpha_beta, EvalMode, SearchLimits};
 use fivefold_server::{builtin_sample_records, serve_http};
-use fivefold_verify::{run_semantic_negative_controls, verify_bundle_directory};
+use fivefold_verify::{
+    build_evidence_index, run_semantic_negative_controls, verify_bundle_directory,
+};
 
 #[derive(Parser)]
 #[command(name = "fivefold-cli", about = "Fivefold Gomoku & Renju Proof Engine and Server")]
@@ -311,62 +312,19 @@ async fn run(cli: Cli) -> Result<(), String> {
         }
         Command::Bench { out } => {
             fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-            let prof = RuleProfile::from_id(fivefold_core::RuleProfileId::Freestyle15);
-            let mut board = fivefold_core::Board::for_profile(&prof).map_err(|e| e.to_string())?;
-            board.place_stone(fivefold_core::Coord::new(7, 7), fivefold_core::Color::Black).unwrap();
-            board.place_stone(fivefold_core::Coord::new(7, 8), fivefold_core::Color::White).unwrap();
-            board.place_stone(fivefold_core::Coord::new(8, 8), fivefold_core::Color::Black).unwrap();
             let model = load_or_train_model(None);
-
-            let r_cls = search_alpha_beta(
-                &mut board,
-                &prof,
-                fivefold_core::Color::White,
-                EvalMode::ClassicalOnly,
-                SearchLimits {
-                    max_depth: 4,
-                    max_nodes: 25_000,
-                    time_limit_ms: 1_000,
-                    candidate_cap: 16,
-                },
-            );
-            let r_lrn = search_alpha_beta(
-                &mut board,
-                &prof,
-                fivefold_core::Color::White,
-                EvalMode::LearnedBlended {
-                    net: &model,
-                    value_weight: 0.25,
-                },
-                SearchLimits {
-                    max_depth: 4,
-                    max_nodes: 25_000,
-                    time_limit_ms: 1_000,
-                    candidate_cap: 16,
-                },
-            );
-            let summary = serde_json::json!({
-                "classical": {
-                    "best_move": r_cls.best_move,
-                    "depth": r_cls.completed_depth,
-                    "nodes": r_cls.nodes_explored,
-                    "elapsed_ms": r_cls.elapsed_ms,
-                    "score_cp": r_cls.score_cp
-                },
-                "learned_blended": {
-                    "best_move": r_lrn.best_move,
-                    "depth": r_lrn.completed_depth,
-                    "nodes": r_lrn.nodes_explored,
-                    "elapsed_ms": r_lrn.elapsed_ms,
-                    "score_cp": r_lrn.score_cp
-                }
-            });
+            let report = run_benchmark_suite(&model);
             fs::write(
                 out.join("bench_summary.json"),
-                serde_json::to_vec_pretty(&summary).map_err(|e| e.to_string())?,
+                serde_json::to_vec_pretty(&report).map_err(|e| e.to_string())?,
             )
             .map_err(|e| e.to_string())?;
-            println!("Benchmark completed -> {}", out.join("bench_summary.json").display());
+            println!(
+                "Benchmark completed ({} frontier items, {} search comparisons) -> {}",
+                report.proof_frontier.len(),
+                report.search_comparison.len(),
+                out.join("bench_summary.json").display()
+            );
             Ok(())
         }
         Command::Acceptance { out, games } => {
@@ -397,6 +355,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             if !rep.passed {
                 return Err(format!("bundle verification failed: {:?}", rep.failure_reasons));
             }
+            let mut nc_opt = None;
             if negative_controls {
                 let nc_dir = bundle.join("_neg_controls_tmp");
                 let nc = run_semantic_negative_controls(&bundle, &nc_dir, true)?;
@@ -411,7 +370,14 @@ async fn run(cli: Cli) -> Result<(), String> {
                 if !nc.all_passed {
                     return Err("semantic negative controls failed".to_string());
                 }
+                nc_opt = Some(nc);
             }
+            let idx = build_evidence_index(&rep, nc_opt.as_ref(), false, false);
+            fs::write(
+                bundle.join("evidence_index.json"),
+                serde_json::to_vec_pretty(&idx).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
             Ok(())
         }
         Command::Serve {
