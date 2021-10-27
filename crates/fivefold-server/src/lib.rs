@@ -1,3 +1,4 @@
+pub mod analytics;
 pub mod dto;
 pub mod puzzles;
 pub mod routes;

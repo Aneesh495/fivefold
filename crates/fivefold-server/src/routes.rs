@@ -19,6 +19,10 @@ use fivefold_threat::{
 };
 use fivefold_verify::verify_proof_certificate;
 
+use crate::analytics::{
+    compare_live_board, create_from_fen, evaluate_live_swap, export_fen, get_counterexamples,
+    get_rif26_openings, proof_to_dot,
+};
 use crate::dto::{
     AnalyzeRequest, ApplyActionRequest, BoardAnalysisResponse, BotMoveRequest, CreateGameRequest,
     EngineEvalKind, ErrorResponse, ExplainSquareRequest, GameSnapshot, HealthResponse,
@@ -46,13 +50,20 @@ pub fn build_router(state: AppState, web_dist_dir: Option<PathBuf>) -> Router {
         .route("/api/profiles", get(list_profiles))
         .route("/api/puzzles", get(list_puzzles))
         .route("/api/samples", get(list_samples))
+        .route("/api/counterexamples", get(get_counterexamples))
+        .route("/api/openings/rif26", get(get_rif26_openings))
+        .route("/api/proof-dot", post(proof_to_dot))
         .route("/api/games", post(create_game))
+        .route("/api/games/from-fen", post(create_from_fen))
         .route("/api/games/{id}", get(get_game))
         .route("/api/games/{id}/action", post(apply_game_action))
         .route("/api/games/{id}/bot-move", post(run_bot_move))
         .route("/api/games/{id}/undo", post(undo_game_move))
         .route("/api/games/{id}/analyze", post(analyze_game))
         .route("/api/games/{id}/explain", post(explain_square))
+        .route("/api/games/{id}/compare-profiles", get(compare_live_board))
+        .route("/api/games/{id}/swap-eval", get(evaluate_live_swap))
+        .route("/api/games/{id}/fen", get(export_fen))
         .route("/api/games/{id}/cancel", post(cancel_game_action))
         .route("/api/games/{id}/export", get(export_game_record))
         .route("/api/records/import", post(import_and_replay_record))
