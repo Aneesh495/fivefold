@@ -331,3 +331,90 @@ export interface ApiErrorPayload {
   code: string;
   explanation?: CellExplanation | null;
 }
+
+export interface LiveBoardCompareResponse {
+  profile_slug: string;
+  divergence: {
+    freestyle_winning_moves: Coord[];
+    exact5_non_winning_overlines: Coord[];
+    renju_forbidden_moves: Coord[];
+    renju_apparent_3x3_legal_moves: Coord[];
+  };
+  renju_audit: {
+    board_size: number;
+    total_empty: number;
+    legal_moves: number;
+    winning_fives: Coord[];
+    win_precedence_overrides: Coord[];
+    overlines: Coord[];
+    double_fours: Coord[];
+    real_double_threes: Coord[];
+    apparent_only_double_threes: Coord[];
+  };
+  window_stats: {
+    total_five_windows: number;
+    black_live_windows: number;
+    white_live_windows: number;
+    dead_windows: number;
+    empty_windows: number;
+    black_max_fill: number;
+    white_max_fill: number;
+  };
+  shape_metrics: {
+    own_bridges: number;
+    opp_bridges: number;
+    own_live_window_potential: number;
+    opp_live_window_potential: number;
+    black_forbidden_pressure_count: number;
+    shape_cp: number;
+  };
+  rif_opening_match: {
+    entry: {
+      code: string;
+      name: string;
+      japanese_name: string;
+      family: 'direct' | 'indirect';
+      balance_note: string;
+    };
+    matched_symmetry: string;
+  } | null;
+  compact_fen: string;
+  algebraic_history: string;
+}
+
+export interface RuleCounterexampleCase {
+  case_id: string;
+  title: string;
+  summary: string;
+  attacker: Color;
+  stones: Array<[Coord, Color]>;
+  freestyle_status: ProofStatus;
+  exact5_status: ProofStatus;
+  renju_status: ProofStatus;
+}
+
+export interface RifOpeningEntry {
+  code: string;
+  name: string;
+  japanese_name: string;
+  family: 'direct' | 'indirect';
+  move1: Coord;
+  move2: Coord;
+  move3: Coord;
+  balance_note: string;
+}
+
+export interface SwapAdvisorResponse {
+  swap_report: {
+    white_score_cp: number;
+    black_score_cp: number;
+    recommended_decision: SwapDecision;
+    rationale: string;
+  } | null;
+  soosyrv_proposals: Array<{
+    coord: Coord;
+    algebraic: string;
+    score_for_black_cp: number;
+    canonical_key_prefix: string;
+  }>;
+}

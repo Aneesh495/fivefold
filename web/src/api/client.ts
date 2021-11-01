@@ -9,11 +9,15 @@ import type {
   FivefoldRecord,
   GameSnapshot,
   HealthResponse,
+  LiveBoardCompareResponse,
   PracticePuzzle,
   ReplayResponse,
+  RifOpeningEntry,
+  RuleCounterexampleCase,
   RuleProfile,
   Seat,
   SessionMode,
+  SwapAdvisorResponse,
 } from '../types/api';
 
 export class ApiRequestError extends Error {
@@ -109,6 +113,21 @@ export const fivefoldApi = {
     }),
 
   exportRecord: (id: string) => requestJson<FivefoldRecord>(`/api/games/${id}/export`),
+
+  compareProfiles: (id: string) =>
+    requestJson<LiveBoardCompareResponse>(`/api/games/${id}/compare-profiles`),
+
+  swapEval: (id: string) => requestJson<SwapAdvisorResponse>(`/api/games/${id}/swap-eval`),
+
+  counterexamples: () => requestJson<RuleCounterexampleCase[]>('/api/counterexamples'),
+
+  rif26Openings: () => requestJson<RifOpeningEntry[]>('/api/openings/rif26'),
+
+  fromFen: (fen: string, mode?: SessionMode) =>
+    requestJson<GameSnapshot>('/api/games/from-fen', {
+      method: 'POST',
+      body: JSON.stringify({ fen, mode }),
+    }),
 
   importRecord: (params: { format: string; content: string; profile_slug?: string }) =>
     requestJson<ReplayResponse>('/api/records/import', {
