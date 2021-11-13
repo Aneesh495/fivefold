@@ -631,3 +631,20 @@ textarea {
   font-size: 0.78rem;
   font-weight: 600;
 }
+
+.proof-dag-svg {
+  width: 100%;
+  max-height: 280px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  margin: 6px 0;
+}
+
+.fen-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
