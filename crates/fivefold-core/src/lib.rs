@@ -6,6 +6,7 @@ pub mod error;
 pub mod explain;
 pub mod line_index;
 pub mod opening;
+pub mod opening_book;
 pub mod oracle;
 pub mod patterns;
 pub mod profile;
@@ -14,6 +15,8 @@ pub mod record;
 pub mod renju;
 pub mod renju_diagnostics;
 pub mod symmetry;
+pub mod threat_patterns_table;
+pub mod turn_clock;
 pub mod zobrist;
 
 pub use board::{Board, MoveMasks};
@@ -32,6 +35,7 @@ pub use line_index::{BoardGeometry, BoardWindowStats, FiveWindow};
 pub use opening::{
     Action, DrawReason, GameOutcome, GameState, HistoryEntry, OpeningPhase, SwapDecision, WinReason,
 };
+pub use opening_book::{builtin_opening_book, lookup_opening_book, OpeningBookEntry};
 pub use oracle::SlowBoardOracle;
 pub use patterns::{CellPatternSummary, LineClassification, LinePattern, LineWindow};
 pub use profile::{ForbiddenRuleSet, OpeningProtocol, RuleProfile, RuleProfileId, WinRule};
@@ -46,4 +50,6 @@ pub use renju_diagnostics::{
     RenjuPromotionWitness,
 };
 pub use symmetry::{canonicalize_state, prove_symmetry_for_state, transform_board_proven, SymmetryProof};
+pub use threat_patterns_table::{detect_board_motifs, DetectedMotif, MotifKind};
+pub use turn_clock::MatchClock;
 pub use zobrist::{ZobristKey, ZobristTable, ZOBRIST};
