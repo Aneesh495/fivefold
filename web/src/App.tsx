@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiRequestError, fivefoldApi } from './api/client';
 import { BoardGrid, type BoardOverlayMarkers } from './components/BoardGrid';
+import { EvaluationTelemetryPanel } from './components/EvaluationTelemetryPanel';
 import { OpeningWizard } from './components/OpeningWizard';
 import { PracticePanel } from './components/PracticePanel';
+import { ProfileComparisonPanel } from './components/ProfileComparisonPanel';
 import { ReplayPanel } from './components/ReplayPanel';
 import { ThreatProofPanel } from './components/ThreatProofPanel';
 import type {
@@ -14,16 +16,19 @@ import type {
   FivefoldRecord,
   GameSnapshot,
   HealthResponse,
+  LiveBoardCompareResponse,
   PracticePuzzle,
   ReplayResponse,
+  RuleCounterexampleCase,
   RuleProfile,
   Seat,
   SessionMode,
   StoneCellView,
+  SwapAdvisorResponse,
   ThreatInstance,
 } from './types/api';
 
-type WorkspaceTab = 'play' | 'practice' | 'replay' | 'policies';
+type WorkspaceTab = 'play' | 'practice' | 'replay' | 'compare' | 'policies';
 
 export const App: React.FC = () => {
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -51,6 +56,10 @@ export const App: React.FC = () => {
   const [activeReplay, setActiveReplay] = useState<ReplayResponse | null>(null);
   const [replayPly, setReplayPly] = useState<number>(0);
   const [importError, setImportError] = useState<string | null>(null);
+  const [counterexamples, setCounterexamples] = useState<RuleCounterexampleCase[]>([]);
+  const [liveCompare, setLiveCompare] = useState<LiveBoardCompareResponse | null>(null);
+  const [swapAdvisor, setSwapAdvisor] = useState<SwapAdvisorResponse | null>(null);
+  const [fenError, setFenError] = useState<string | null>(null);
 
   const [busyBot, setBusyBot] = useState<boolean>(false);
   const [analyzing, setAnalyzing] = useState<boolean>(false);
@@ -106,16 +115,18 @@ export const App: React.FC = () => {
   useEffect(() => {
     (async () => {
       try {
-        const [h, profs, pzs, smps] = await Promise.all([
+        const [h, profs, pzs, smps, cxs] = await Promise.all([
           fivefoldApi.health(),
           fivefoldApi.profiles(),
           fivefoldApi.puzzles(),
           fivefoldApi.samples(),
+          fivefoldApi.counterexamples(),
         ]);
         setHealth(h);
         setProfiles(profs);
         setPuzzles(pzs);
         setSamples(smps);
+        setCounterexamples(cxs);
 
         const savedId = window.sessionStorage.getItem('fivefold_session_id');
         if (savedId) {
@@ -623,6 +634,7 @@ export const App: React.FC = () => {
             {([
               ['play', 'Threats & Proofs'],
               ['practice', 'Practice Drills'],
+              ['compare', 'Rule Compare & Telemetry'],
               ['replay', 'Replay & Import'],
               ['policies', 'Profile Policy Limits'],
             ] as const).map(([key, label]) => (
@@ -680,6 +692,40 @@ export const App: React.FC = () => {
                 });
               }}
             />
+          )}
+
+          {activeTab === 'compare' && (
+            <>
+              <ProfileComparisonPanel
+                liveCompare={liveCompare}
+                counterexamples={counterexamples}
+                onRefreshCompare={() => {
+                  if (snapshot) {
+                    void fivefoldApi.compareProfiles(snapshot.session_id).then(setLiveCompare);
+                  }
+                }}
+              />
+              <EvaluationTelemetryPanel
+                classicalEval={snapshot?.classical_eval ?? null}
+                swapAdvisor={swapAdvisor}
+                onRefreshSwapEval={() => {
+                  if (snapshot) {
+                    void fivefoldApi.swapEval(snapshot.session_id).then(setSwapAdvisor);
+                  }
+                }}
+                onLoadFen={async (fen) => {
+                  setFenError(null);
+                  try {
+                    const snap = await fivefoldApi.fromFen(fen, selectedMode);
+                    setSnapshot(snap);
+                    setActiveTab('play');
+                  } catch (e) {
+                    setFenError(e instanceof Error ? e.message : String(e));
+                  }
+                }}
+                fenError={fenError}
+              />
+            </>
           )}
 
           {activeTab === 'replay' && (

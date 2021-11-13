@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ProofGraphSvg } from './ProofGraphSvg';
 import type {
   BoardAnalysisResponse,
   CellExplanation,
@@ -215,18 +216,21 @@ export const ThreatProofPanel: React.FC<ThreatProofPanelProps> = ({
               </p>
               {activeCert.ver && <p className="muted">{activeCert.ver.detail}</p>}
               {activeCert.cert.status.status !== 'unresolved' && (
-                <div className="dag-nodes">
-                  {activeCert.cert.dag.nodes.slice(0, 12).map((n) => (
-                    <div key={n.id} className="dag-node-row">
-                      <span className="mono-chip">#{n.id} {n.node_kind}</span>
-                      <span>{n.to_move}</span>
-                      <span className="muted">{n.reduction_lemma}</span>
-                      <span className="mono-small">
-                        {n.children.map((e) => `${fmtCoord(e.move_played, boardSize)}->#${e.child_id}`).join(' ')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                <>
+                  <ProofGraphSvg certificate={activeCert.cert} />
+                  <div className="dag-nodes">
+                    {activeCert.cert.dag.nodes.slice(0, 12).map((n) => (
+                      <div key={n.id} className="dag-node-row">
+                        <span className="mono-chip">#{n.id} {n.node_kind}</span>
+                        <span>{n.to_move}</span>
+                        <span className="muted">{n.reduction_lemma}</span>
+                        <span className="mono-small">
+                          {n.children.map((e) => `${fmtCoord(e.move_played, boardSize)}->#${e.child_id}`).join(' ')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
           ) : (
