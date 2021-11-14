@@ -1,4 +1,5 @@
 pub mod ablation;
+pub mod calibration;
 pub mod classical;
 pub mod dataset_io;
 pub mod features;
@@ -7,6 +8,7 @@ pub mod shape_table;
 pub mod trainer;
 
 pub use ablation::{run_eval_ablation, EvalAblationReport};
+pub use calibration::{evaluate_value_calibration, CalibrationBin, ValueCalibrationReport};
 pub use classical::{evaluate_classical, EvalBreakdown};
 pub use dataset_io::{summarize_dataset_split, DatasetManifest};
 pub use features::{
