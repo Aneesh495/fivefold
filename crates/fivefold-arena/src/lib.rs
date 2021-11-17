@@ -2,6 +2,7 @@ pub mod acceptance;
 pub mod arena;
 pub mod audit;
 pub mod benchmarks;
+pub mod elo_estimator;
 pub mod match_pgn;
 pub mod proof_suite;
 
@@ -14,5 +15,6 @@ pub use audit::run_audit_suite;
 pub use benchmarks::{
     run_benchmark_suite, BenchmarkSuiteReport, ProofFrontierEntry, SearchComparisonEntry,
 };
+pub use elo_estimator::{compute_elo_from_arena, EloComparisonReport};
 pub use match_pgn::MatchTranscript;
 pub use proof_suite::generate_and_verify_proof_batch;
