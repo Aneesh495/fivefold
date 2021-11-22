@@ -4,18 +4,21 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use fivefold_core::{
-    audit_renju_board, classify_rif_three_stone_opening, compare_profile_legality_on_board,
-    decode_compact_fen, encode_compact_fen, format_algebraic_history, rif_26_openings,
-    BoardGeometry, Color, OpeningPhase, ProfileDivergenceSummary, RenjuBoardAudit,
-    RifOpeningEntry, RifOpeningMatch, RuleProfile, BoardWindowStats, ZOBRIST,
+    audit_renju_board, builtin_opening_book, classify_rif_three_stone_opening,
+    compare_profile_legality_on_board, decode_compact_fen, detect_board_motifs,
+    encode_compact_fen, format_algebraic_history, lookup_opening_book, rif_26_openings,
+    BoardGeometry, BoardWindowStats, Color, DetectedMotif, OpeningBookEntry, OpeningPhase,
+    ProfileDivergenceSummary, RenjuBoardAudit, RifOpeningEntry, RifOpeningMatch, RuleProfile,
+    ZOBRIST,
 };
 use fivefold_eval::{evaluate_shape_and_foul_pressure, ShapeAndFoulMetrics};
 use fivefold_search::{
-    evaluate_swap_decision, rank_soosyrv_fifth_proposals, EvalMode, RankedFifthProposal,
-    SearchLimits, SwapEvaluationReport,
+    evaluate_swap_decision, rank_soosyrv_fifth_proposals, search_multi_pv, EvalMode, MultiPvLine,
+    RankedFifthProposal, SearchLimits, SwapEvaluationReport,
 };
 use fivefold_threat::{
-    evaluate_counterexample_suite, export_proof_dag_dot, ProofCertificate, RuleCounterexampleCase,
+    analyze_defensive_refutations, evaluate_counterexample_suite, export_proof_dag_dot,
+    DefenseRefutationEntry, ProofCertificate, RuleCounterexampleCase,
 };
 
 use crate::dto::{EngineEvalKind, ErrorResponse, GameSnapshot, SessionMode};
@@ -207,4 +210,53 @@ pub async fn proof_to_dot(Json(req): Json<ProofDotRequest>) -> Json<ProofDotResp
     Json(ProofDotResponse {
         dot: export_proof_dag_dot(&req.certificate),
     })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MultiPvResponse {
+    pub to_move: Color,
+    pub lines: Vec<MultiPvLine>,
+    pub refutations: Vec<DefenseRefutationEntry>,
+    pub motifs: Vec<DetectedMotif>,
+    pub book_match: Option<OpeningBookEntry>,
+}
+
+pub async fn get_opening_book() -> Json<Vec<OpeningBookEntry>> {
+    Json(builtin_opening_book())
+}
+
+pub async fn get_multi_pv(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> ApiResult<MultiPvResponse> {
+    let mut map = state.sessions.write().unwrap();
+    let sess = map
+        .get_mut(&id)
+        .ok_or_else(|| err_resp(StatusCode::NOT_FOUND, "not_found", format!("unknown game '{id}'")))?;
+    let to_move = sess.state.to_move_color.unwrap_or(Color::Black);
+    let lines = search_multi_pv(
+        &mut sess.state.board,
+        &sess.state.profile,
+        to_move,
+        EvalMode::ClassicalOnly,
+        SearchLimits {
+            max_depth: 3,
+            max_nodes: 8_000,
+            time_limit_ms: 400,
+            candidate_cap: 14,
+        },
+        4,
+    );
+    let refutations =
+        analyze_defensive_refutations(&mut sess.state.board, &sess.state.profile, to_move, 6);
+    let motifs = detect_board_motifs(&mut sess.state.board, &sess.state.profile, to_move);
+    let book_match = lookup_opening_book(&sess.state.board).map(|(e, _)| e);
+
+    Ok(Json(MultiPvResponse {
+        to_move,
+        lines,
+        refutations,
+        motifs,
+        book_match,
+    }))
 }
