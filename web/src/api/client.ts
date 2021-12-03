@@ -10,6 +10,8 @@ import type {
   GameSnapshot,
   HealthResponse,
   LiveBoardCompareResponse,
+  MultiPvResponse,
+  OpeningBookEntry,
   PracticePuzzle,
   ReplayResponse,
   RifOpeningEntry,
@@ -122,6 +124,10 @@ export const fivefoldApi = {
   counterexamples: () => requestJson<RuleCounterexampleCase[]>('/api/counterexamples'),
 
   rif26Openings: () => requestJson<RifOpeningEntry[]>('/api/openings/rif26'),
+
+  openingBook: () => requestJson<OpeningBookEntry[]>('/api/openings/book'),
+
+  multiPv: (id: string) => requestJson<MultiPvResponse>(`/api/games/${id}/multi-pv`),
 
   fromFen: (fen: string, mode?: SessionMode) =>
     requestJson<GameSnapshot>('/api/games/from-fen', {
