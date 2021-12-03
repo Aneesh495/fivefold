@@ -418,3 +418,46 @@ export interface SwapAdvisorResponse {
     canonical_key_prefix: string;
   }>;
 }
+
+export interface MultiPvLine {
+  rank: number;
+  root_move: Coord;
+  algebraic: string;
+  score_cp: number;
+  depth: number;
+  nodes_explored: number;
+  continuation_algebraic: string[];
+  continuation_coords: Coord[];
+}
+
+export interface DefenseRefutationEntry {
+  defense: Coord;
+  algebraic: string;
+  survives_vcf: boolean;
+  attacker_refutation_move: Coord | null;
+}
+
+export interface DetectedMotif {
+  coord: Coord;
+  algebraic: string;
+  color: Color;
+  kind: string;
+  description: string;
+}
+
+export interface OpeningBookEntry {
+  id: string;
+  profile_id: string;
+  name: string;
+  moves: Coord[];
+  expected_balance: string;
+  notes: string;
+}
+
+export interface MultiPvResponse {
+  to_move: Color;
+  lines: MultiPvLine[];
+  refutations: DefenseRefutationEntry[];
+  motifs: DetectedMotif[];
+  book_match: OpeningBookEntry | null;
+}

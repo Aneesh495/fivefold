@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiRequestError, fivefoldApi } from './api/client';
 import { BoardGrid, type BoardOverlayMarkers } from './components/BoardGrid';
 import { EvaluationTelemetryPanel } from './components/EvaluationTelemetryPanel';
+import { MultiPvExplorer } from './components/MultiPvExplorer';
 import { OpeningWizard } from './components/OpeningWizard';
 import { PracticePanel } from './components/PracticePanel';
 import { ProfileComparisonPanel } from './components/ProfileComparisonPanel';
@@ -17,6 +18,8 @@ import type {
   GameSnapshot,
   HealthResponse,
   LiveBoardCompareResponse,
+  MultiPvResponse,
+  OpeningBookEntry,
   PracticePuzzle,
   ReplayResponse,
   RuleCounterexampleCase,
@@ -59,6 +62,8 @@ export const App: React.FC = () => {
   const [counterexamples, setCounterexamples] = useState<RuleCounterexampleCase[]>([]);
   const [liveCompare, setLiveCompare] = useState<LiveBoardCompareResponse | null>(null);
   const [swapAdvisor, setSwapAdvisor] = useState<SwapAdvisorResponse | null>(null);
+  const [multiPvData, setMultiPvData] = useState<MultiPvResponse | null>(null);
+  const [openingBook, setOpeningBook] = useState<OpeningBookEntry[]>([]);
   const [fenError, setFenError] = useState<string | null>(null);
 
   const [busyBot, setBusyBot] = useState<boolean>(false);
@@ -115,18 +120,20 @@ export const App: React.FC = () => {
   useEffect(() => {
     (async () => {
       try {
-        const [h, profs, pzs, smps, cxs] = await Promise.all([
+        const [h, profs, pzs, smps, cxs, book] = await Promise.all([
           fivefoldApi.health(),
           fivefoldApi.profiles(),
           fivefoldApi.puzzles(),
           fivefoldApi.samples(),
           fivefoldApi.counterexamples(),
+          fivefoldApi.openingBook(),
         ]);
         setHealth(h);
         setProfiles(profs);
         setPuzzles(pzs);
         setSamples(smps);
         setCounterexamples(cxs);
+        setOpeningBook(book);
 
         const savedId = window.sessionStorage.getItem('fivefold_session_id');
         if (savedId) {
@@ -724,6 +731,54 @@ export const App: React.FC = () => {
                   }
                 }}
                 fenError={fenError}
+              />
+              <MultiPvExplorer
+                data={multiPvData}
+                bookEntries={openingBook}
+                onRefreshMultiPv={() => {
+                  if (snapshot) {
+                    void fivefoldApi.multiPv(snapshot.session_id).then(setMultiPvData);
+                  }
+                }}
+                onLoadBookEntry={async (entry) => {
+                  setBannerError(null);
+                  const slugMap: Record<string, string> = {
+                    standard_swap2: 'standard-swap2',
+                    renju_rif_soosyrv8: 'renju-rif-soosyrv8',
+                    renju_rif_direct: 'renju-rif',
+                    freestyle: 'freestyle',
+                  };
+                  const slug = slugMap[entry.profile_id] ?? 'standard-swap2';
+                  try {
+                    let cur = await fivefoldApi.createGame({
+                      profile_slug: slug,
+                      mode: 'human_vs_human',
+                      human_seat: 'player_one',
+                      time_budget_ms: timeBudgetMs,
+                      seat1_eval: seat1Eval,
+                      seat2_eval: seat2Eval,
+                    });
+                    for (let i = 0; i < entry.moves.length; i += 1) {
+                      if (i === 3 && cur.phase.phase === 'swap2_first_choice') {
+                        cur = await fivefoldApi.applyAction(cur.session_id, {
+                          type: 'swap_choice',
+                          decision: 'place_two_more',
+                        });
+                      }
+                      cur = await fivefoldApi.applyAction(cur.session_id, {
+                        type: 'place_stone',
+                        coord: entry.moves[i],
+                      });
+                    }
+                    setSelectedProfile(slug);
+                    setSelectedMode('human_vs_human');
+                    setSnapshot(cur);
+                    setMultiPvData(null);
+                    setActiveTab('play');
+                  } catch (e) {
+                    setBannerError(e instanceof Error ? e.message : String(e));
+                  }
+                }}
               />
             </>
           )}
