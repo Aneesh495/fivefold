@@ -1,8 +1,10 @@
 use fivefold_core::{
-    audit_renju_board, classify_rif_three_stone_opening, compare_profile_legality_on_board,
-    decode_compact_fen, encode_compact_fen, parse_algebraic_move_sequence, rif_26_openings,
-    Action, Board, BoardGeometry, Color, Coord, CoreError, GameState, RuleProfile, RuleProfileId,
-    Symmetry, WinRule,
+    audit_renju_board, build_threat_matrix, catalog_rif_openings_with_signatures,
+    classify_rif_three_stone_opening, compare_profile_legality_on_board, decode_compact_fen,
+    encode_compact_fen, filter_distinct_d4_proposals, parse_algebraic_move_sequence,
+    render_ascii_board, rif_26_openings, validate_soosyrv_proposals_distinct,
+    validate_swap2_three_stone_opening, Action, Board, BoardGeometry, Color, Coord, CoreError,
+    DiffTape, GameState, RuleProfile, RuleProfileId, Symmetry, VariationTree, WinRule,
 };
 
 #[test]
@@ -78,4 +80,69 @@ fn renju_board_audit_and_profile_divergence_summary() {
     assert!(div.exact5_non_winning_overlines.contains(&Coord::new(7, 7)));
     assert!(div.renju_forbidden_moves.contains(&Coord::new(7, 7)));
     let _ = Action::PlaceStone { coord: Coord::new(0, 0) };
+}
+
+#[test]
+fn diff_tape_variation_tree_and_threat_matrix_roundtrip() {
+    let profile = RuleProfile::from_id(RuleProfileId::RenjuRifDirect);
+    let moves = vec![
+        (Coord::new(7, 7), Color::Black),
+        (Coord::new(7, 8), Color::White),
+        (Coord::new(6, 7), Color::Black),
+        (Coord::new(8, 8), Color::White),
+        (Coord::new(5, 7), Color::Black),
+        (Coord::new(8, 7), Color::White),
+        (Coord::new(6, 6), Color::Black),
+    ];
+    let tape = DiffTape::from_moves(&profile, &moves, 2).unwrap();
+    let final_hash = tape.verify_integrity().unwrap();
+    let b5 = tape.materialize_at(5).unwrap();
+    assert_eq!(b5.stone_count(), 5);
+    let b7 = tape.materialize_at(7).unwrap();
+    assert_eq!(b7.stone_count(), 7);
+    let _ = final_hash;
+
+    let mut tree = VariationTree::new(&profile);
+    let n1 = tree.add_child(0, Coord::new(7, 7), Color::Black, "tengen", Some(15)).unwrap();
+    let n2 = tree.add_child(n1, Coord::new(7, 8), Color::White, "direct", Some(0)).unwrap();
+    let _b_a = tree.add_child(n2, Coord::new(6, 7), Color::Black, "main", Some(20)).unwrap();
+    let _b_b = tree.add_child(n2, Coord::new(5, 7), Color::Black, "side", Some(-10)).unwrap();
+    assert_eq!(tree.summarize_branches().len(), 2);
+    assert!(tree.to_sgf().contains("GM[4]FF[4]SZ[15]"));
+
+    let mut board = tape.materialize_at(7).unwrap();
+    let matrix = build_threat_matrix(&mut board, &profile, 16);
+    assert!(!matrix.top_intersections.is_empty());
+    let ascii = render_ascii_board(&board, Some(Coord::new(7, 7)));
+    assert!(ascii.contains('#'));
+}
+
+#[test]
+fn opening_validator_enforces_d4_distinct_proposals_and_swap2() {
+    let swap2_ok = validate_swap2_three_stone_opening(
+        15,
+        &[Coord::new(7, 7), Coord::new(6, 8), Coord::new(9, 6)],
+    )
+    .unwrap();
+    assert!(swap2_ok.compliant);
+
+    let sym_catalog = catalog_rif_openings_with_signatures();
+    assert_eq!(sym_catalog.len(), 26);
+
+    let mut board = Board::new(15, WinRule::ExactlyFive, WinRule::ExactlyFive).unwrap();
+    board.place_stone(Coord::new(7, 7), Color::Black).unwrap();
+    // (6, 7) and (8, 7) are vertically symmetric across row 7 on a board with only H8!
+    let err = validate_soosyrv_proposals_distinct(
+        &board,
+        &[Coord::new(6, 7), Coord::new(8, 7)],
+        2,
+    )
+    .unwrap_err();
+    assert!(matches!(err, CoreError::OpeningConstraint { .. }));
+
+    let filtered = filter_distinct_d4_proposals(
+        &board,
+        &[Coord::new(6, 7), Coord::new(8, 7), Coord::new(7, 8), Coord::new(6, 8)],
+    );
+    assert_eq!(filtered.len(), 2);
 }

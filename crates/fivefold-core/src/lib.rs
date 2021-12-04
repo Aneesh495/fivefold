@@ -1,4 +1,5 @@
 pub mod board;
+pub mod board_history_diff;
 pub mod canonical_openings;
 pub mod compact_fen;
 pub mod coord;
@@ -7,6 +8,7 @@ pub mod explain;
 pub mod line_index;
 pub mod opening;
 pub mod opening_book;
+pub mod opening_validator;
 pub mod oracle;
 pub mod patterns;
 pub mod profile;
@@ -15,11 +17,16 @@ pub mod record;
 pub mod renju;
 pub mod renju_diagnostics;
 pub mod symmetry;
+pub mod threat_matrix;
 pub mod threat_patterns_table;
 pub mod turn_clock;
 pub mod zobrist;
 
 pub use board::{Board, MoveMasks};
+pub use board_history_diff::{
+    render_ascii_board, BranchSummary, DiffTape, MoveDelta, PositionHashIndex,
+    PositionIndexEntry, VariationNode, VariationTree,
+};
 pub use canonical_openings::{
     classify_rif_three_stone_opening, rif_26_openings, RifOpeningEntry, RifOpeningFamily,
     RifOpeningMatch,
@@ -36,6 +43,11 @@ pub use opening::{
     Action, DrawReason, GameOutcome, GameState, HistoryEntry, OpeningPhase, SwapDecision, WinReason,
 };
 pub use opening_book::{builtin_opening_book, lookup_opening_book, OpeningBookEntry};
+pub use opening_validator::{
+    audit_opening_position, canonical_stones_signature, catalog_rif_openings_with_signatures,
+    d4_symmetry_profile, filter_distinct_d4_proposals, positions_equivalent_d4,
+    validate_soosyrv_proposals_distinct, validate_swap2_three_stone_opening, OpeningAuditReport,
+};
 pub use oracle::SlowBoardOracle;
 pub use patterns::{CellPatternSummary, LineClassification, LinePattern, LineWindow};
 pub use profile::{ForbiddenRuleSet, OpeningProtocol, RuleProfile, RuleProfileId, WinRule};
@@ -50,6 +62,9 @@ pub use renju_diagnostics::{
     RenjuPromotionWitness,
 };
 pub use symmetry::{canonicalize_state, prove_symmetry_for_state, transform_board_proven, SymmetryProof};
+pub use threat_matrix::{
+    build_threat_matrix, pattern_histogram, AxisThreatCell, CellThreatProfile, ThreatMatrix,
+};
 pub use threat_patterns_table::{detect_board_motifs, DetectedMotif, MotifKind};
 pub use turn_clock::MatchClock;
 pub use zobrist::{ZobristKey, ZobristTable, ZOBRIST};
