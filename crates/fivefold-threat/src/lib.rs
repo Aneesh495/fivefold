@@ -2,10 +2,13 @@ pub mod certificate;
 pub mod counterexample;
 pub mod dbs;
 pub mod dfpn;
+pub mod pattern_proofs;
 pub mod pns;
+pub mod proof_audit_log;
 pub mod proof_serializer;
 pub mod threat;
 pub mod threat_algebra;
+pub mod threat_tree_search;
 pub mod vcf;
 pub mod vct;
 
@@ -16,7 +19,12 @@ pub use certificate::{
 pub use counterexample::{evaluate_counterexample_suite, RuleCounterexampleCase};
 pub use dbs::{explore_dependency_forest, DependencyForestReport, DependencyNode};
 pub use dfpn::{solve_dfpn, DfpnLimits};
+pub use pattern_proofs::{
+    builtin_tactical_motif_templates, run_motif_proof_benchmark, summarize_position_tactics,
+    TacticalMotifTemplate,
+};
 pub use pns::{compute_conspiracy_bounds, solve_pns, ConspiracySummary, PnsLimits};
+pub use proof_audit_log::{audit_proof_certificate_structure, LemmaAuditCount, ProofAuditReport};
 pub use proof_serializer::{
     analyze_defensive_refutations, compact_proof_dag, extract_proof_variations,
     DefenseRefutationEntry, ProofVariationLine,
@@ -29,6 +37,9 @@ pub use threat::{
 pub use threat_algebra::{
     analyze_defense_cover, build_threat_interaction_matrix, export_proof_dag_dot,
     DefenseCoverAnalysis, ThreatPairRelation,
+};
+pub use threat_tree_search::{
+    solve_threat_tree, DependencyStepTrace, ThreatTreeLimits, ThreatTreeOutcome,
 };
 pub use vcf::{solve_vcf, VcfLimits};
 pub use vct::{solve_vct, VctLimits};

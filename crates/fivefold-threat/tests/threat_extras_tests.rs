@@ -1,7 +1,8 @@
 use fivefold_core::{Board, Color, Coord, RuleProfile, RuleProfileId};
 use fivefold_threat::{
-    analyze_defense_cover, compute_conspiracy_bounds, evaluate_counterexample_suite,
-    export_proof_dag_dot, solve_pns, solve_vcf, PnsLimits, ProofStatus, VcfLimits,
+    analyze_defense_cover, audit_proof_certificate_structure, compute_conspiracy_bounds,
+    evaluate_counterexample_suite, export_proof_dag_dot, run_motif_proof_benchmark, solve_pns,
+    solve_threat_tree, solve_vcf, PnsLimits, ProofStatus, ThreatTreeLimits, VcfLimits,
 };
 
 #[test]
@@ -82,4 +83,41 @@ fn pns_solves_5x5_and_defense_cover_detects_double_threat() {
     assert!(cov.unblockable_by_single_move);
     assert!(cov.minimum_cover_size >= 2);
     let _ = solve_vcf("dot-check", &mut bf, &free, "free", Color::Black, VcfLimits::default());
+}
+
+#[test]
+fn motif_benchmark_threat_tree_and_proof_audit_pass() {
+    let bench = run_motif_proof_benchmark();
+    assert!(!bench.is_empty());
+    for (id, passed, cert) in &bench {
+        assert!(*passed, "motif benchmark failed for {id}: {:?}", cert.status);
+        let audit = audit_proof_certificate_structure(cert);
+        assert!(audit.sha256_valid, "invalid certificate hash for {id}");
+        assert!(audit.total_dag_nodes >= 1);
+    }
+
+    let free = RuleProfile::from_id(RuleProfileId::Freestyle15);
+    let mut b = Board::for_profile(&free).unwrap();
+    for &(r, c, col) in &[
+        (7, 4, Color::White),
+        (7, 5, Color::Black),
+        (7, 6, Color::Black),
+        (7, 7, Color::Black),
+        (5, 8, Color::Black),
+        (6, 8, Color::Black),
+        (8, 8, Color::Black),
+        (4, 8, Color::White),
+    ] {
+        b.place_stone(Coord::new(r, c), col).unwrap();
+    }
+    let out = solve_threat_tree(
+        "tree-bridge",
+        &b,
+        &free,
+        "normal",
+        Color::Black,
+        ThreatTreeLimits::default(),
+    );
+    assert!(matches!(out.certificate.status, ProofStatus::ProvedWin { .. }));
+    assert!(!out.trace_steps.is_empty());
 }
