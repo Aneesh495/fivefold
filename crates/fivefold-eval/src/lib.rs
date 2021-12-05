@@ -4,7 +4,9 @@ pub mod classical;
 pub mod dataset_io;
 pub mod features;
 pub mod model;
+pub mod policy_priors;
 pub mod shape_table;
+pub mod td_learner;
 pub mod trainer;
 
 pub use ablation::{run_eval_ablation, EvalAblationReport};
@@ -15,7 +17,13 @@ pub use features::{
     extract_board_features, extract_move_features, BOARD_FEATURE_DIM, MOVE_FEATURE_DIM,
 };
 pub use model::{HoldoutEvalMetrics, PolicyValueNet, TrainEpochMetrics};
+pub use policy_priors::{
+    compute_move_priors, normalized_prior_entropy, softmax_logits, CandidatePrior, PriorConfig,
+};
 pub use shape_table::{evaluate_shape_and_foul_pressure, ShapeAndFoulMetrics};
+pub use td_learner::{
+    compute_value_mse, fine_tune_value_td_lambda, TdEpochStat, TdLearnerConfig, TdTrainingSummary,
+};
 pub use trainer::{
     check_split_leakage, evaluate_on_split, generate_self_play_dataset,
     run_three_seed_training_campaign, score_move_with_policy, train_policy_value_net,

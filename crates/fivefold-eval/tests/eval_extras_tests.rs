@@ -1,7 +1,9 @@
 use fivefold_core::{Board, Color, Coord, RuleProfile, RuleProfileId};
 use fivefold_eval::{
-    evaluate_shape_and_foul_pressure, generate_self_play_dataset, run_eval_ablation,
-    summarize_dataset_split, train_policy_value_net,
+    compute_move_priors, evaluate_shape_and_foul_pressure, evaluate_value_calibration,
+    fine_tune_value_td_lambda, generate_self_play_dataset, normalized_prior_entropy,
+    run_eval_ablation, summarize_dataset_split, train_policy_value_net, PriorConfig,
+    TdLearnerConfig,
 };
 
 #[test]
@@ -28,4 +30,22 @@ fn dataset_manifest_and_ablation_report_compare_baselines() {
     let rep = run_eval_ablation(&holdout, &[net]);
     assert_eq!(rep.holdout_samples, holdout.len());
     assert!(!rep.takeaway.is_empty());
+
+    let mut net_td = train_policy_value_net("td-test", 202, &train, &holdout, &sha, 4, 2, 2, 0.015);
+    let td_summary = fine_tune_value_td_lambda(&mut net_td, &train, TdLearnerConfig::default());
+    assert_eq!(td_summary.epoch_stats.len(), 6);
+    assert!(td_summary.final_mse.is_finite());
+
+    let calib = evaluate_value_calibration(&net_td, &holdout, 5);
+    assert!(!calib.bins.is_empty());
+    assert!(calib.learned_brier_score.is_finite());
+
+    let swap2 = RuleProfile::from_id(RuleProfileId::StandardSwap2);
+    let mut b = Board::for_profile(&swap2).unwrap();
+    b.place_stone(Coord::new(7, 7), Color::Black).unwrap();
+    b.place_stone(Coord::new(7, 8), Color::White).unwrap();
+    let priors = compute_move_priors(&mut b, &swap2, Color::Black, Some(&net_td), PriorConfig::default());
+    assert!(!priors.is_empty());
+    let ent = normalized_prior_entropy(&priors);
+    assert!(ent >= 0.0 && ent <= 1.0001);
 }
