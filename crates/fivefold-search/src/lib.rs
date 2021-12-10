@@ -1,5 +1,7 @@
 pub mod alphabeta;
+pub mod endgame_db;
 pub mod engine;
+pub mod iterative_controller;
 pub mod minimax;
 pub mod multi_pv;
 pub mod quiescence;
@@ -7,8 +9,13 @@ pub mod small_solver;
 pub mod swap_evaluator;
 
 pub use alphabeta::{search_alpha_beta, AlphaBetaResult, EvalMode, RootCandidateAdvice, SearchLimits};
+pub use endgame_db::{BoundedEndgameDb, EndgameEntry, TablebaseVerdict};
 pub use engine::{
     choose_engine_action, AdviceCertainty, EngineAdvice, EngineConfig, RootCandidateAdviceWrapper,
+};
+pub use iterative_controller::{
+    compute_phase_budget, run_controlled_search, ControlledSearchReport, IterationTelemetry,
+    TimeManagerConfig,
 };
 pub use minimax::{solve_minimax_exact, MinimaxOutcome, MinimaxResult};
 pub use multi_pv::{search_multi_pv, MultiPvLine};

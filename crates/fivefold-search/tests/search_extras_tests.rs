@@ -1,7 +1,8 @@
 use fivefold_core::{Action, Board, Color, Coord, GameState, RuleProfile, RuleProfileId};
 use fivefold_search::{
     deduplicate_root_moves_by_d4, evaluate_swap_decision, rank_soosyrv_fifth_proposals,
-    search_threat_quiescence, solve_small_board_cross_checked, EvalMode, SearchLimits,
+    run_controlled_search, search_threat_quiescence, solve_small_board_cross_checked,
+    BoundedEndgameDb, EvalMode, SearchLimits, TablebaseVerdict, TimeManagerConfig,
 };
 use fivefold_threat::ProofStatus;
 
@@ -72,4 +73,28 @@ fn quiescence_and_small_board_exact_cross_check() {
     let rep = solve_small_board_cross_checked(&mut b5, &p5, Color::Black, 6);
     assert!(rep.minimax_agrees);
     assert!(matches!(rep.dfpn_status, ProofStatus::ProvedWin { .. }));
+
+    let mut db = BoundedEndgameDb::new(&p5);
+    let inserted = db
+        .solve_and_insert(&mut b5, &p5, Color::Black, 6, 10_000)
+        .unwrap();
+    assert_eq!(inserted.verdict, TablebaseVerdict::Win);
+    assert_eq!(db.entry_count(), 1);
+    let looked = db.lookup(&b5, Color::Black).unwrap();
+    assert_eq!(looked.0, TablebaseVerdict::Win);
+
+    let ctrl = run_controlled_search(
+        &mut b5,
+        &p5,
+        Color::Black,
+        EvalMode::ClassicalOnly,
+        12,
+        TimeManagerConfig {
+            base_ms: 200,
+            max_depth_cap: 4,
+            ..Default::default()
+        },
+    );
+    assert_eq!(ctrl.best_move, Some(Coord::new(2, 4)));
+    assert!(!ctrl.iterations.is_empty());
 }
