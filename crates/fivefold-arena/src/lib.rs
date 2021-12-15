@@ -4,6 +4,8 @@ pub mod audit;
 pub mod benchmarks;
 pub mod elo_estimator;
 pub mod match_pgn;
+pub mod match_report;
+pub mod opening_suite;
 pub mod proof_suite;
 
 pub use acceptance::{
@@ -17,4 +19,6 @@ pub use benchmarks::{
 };
 pub use elo_estimator::{compute_elo_from_arena, EloComparisonReport};
 pub use match_pgn::MatchTranscript;
+pub use match_report::{build_arena_rollup_report, ArenaRollupReport};
+pub use opening_suite::{build_frozen_opening_suite, FrozenOpeningLine, FrozenOpeningSuite};
 pub use proof_suite::generate_and_verify_proof_batch;

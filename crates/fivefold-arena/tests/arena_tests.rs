@@ -1,7 +1,7 @@
 use std::fs;
 use fivefold_arena::{
-    generate_and_verify_proof_batch, run_arena_campaign, run_audit_suite, run_integrated_demo,
-    write_proof_bundle, ArenaConfig,
+    build_arena_rollup_report, build_frozen_opening_suite, generate_and_verify_proof_batch,
+    run_arena_campaign, run_audit_suite, run_integrated_demo, write_proof_bundle, ArenaConfig,
 };
 use fivefold_eval::PolicyValueNet;
 use fivefold_verify::{run_semantic_negative_controls, verify_bundle_directory};
@@ -52,4 +52,12 @@ fn audit_and_arena_smoke_pass() {
     );
     assert_eq!(arena.games_completed, 10);
     assert_eq!(arena.illegal_moves_observed, 0);
+
+    let rollup = build_arena_rollup_report(&arena);
+    assert_eq!(rollup.games_completed, 10);
+    assert!(rollup.csv_table.contains("profile,games"));
+
+    let suite = build_frozen_opening_suite(42);
+    assert!(suite.lines.len() >= 30);
+    assert_eq!(suite.suite_sha256.len(), 64);
 }
