@@ -1,6 +1,8 @@
 pub mod bundle_verifier;
 pub mod evidence_index;
+pub mod manifest_signer;
 pub mod negative_controls;
+pub mod oracle_differential;
 pub mod proof_checker;
 pub mod replay_auditor;
 
@@ -9,8 +11,15 @@ pub use bundle_verifier::{
     AuditSummary, BundleVerificationReport, ManifestArtifact, ProfileArenaStats, ProofBatchSummary,
 };
 pub use evidence_index::{build_evidence_index, EvidenceEntry, EvidenceIndex, GateOutcome};
+pub use manifest_signer::{
+    build_release_manifest, format_sha256sums_txt, verify_release_manifest,
+    ManifestVerificationResult, ReleaseChecksumManifest, SignedArtifactEntry,
+};
 pub use negative_controls::{
     run_semantic_negative_controls, NegativeControlCase, NegativeControlReport,
+};
+pub use oracle_differential::{
+    run_oracle_differential_check, DifferentialMismatch, DifferentialReport,
 };
 pub use proof_checker::{verify_proof_certificate, ProofVerificationResult, VerificationFailureKind};
 pub use replay_auditor::{audit_replay_record, ReplayAuditReport};
