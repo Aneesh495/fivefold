@@ -3,7 +3,10 @@ use fivefold_threat::{
     solve_dfpn, solve_vcf, solve_vct, DfpnLimits, ProofNodeKind, ReductionLemma, VcfLimits,
     VctLimits,
 };
-use fivefold_verify::{verify_proof_certificate, VerificationFailureKind};
+use fivefold_verify::{
+    build_release_manifest, format_sha256sums_txt, run_oracle_differential_check,
+    verify_proof_certificate, verify_release_manifest, VerificationFailureKind,
+};
 
 fn make_vcf_board() -> (RuleProfile, Board) {
     let prof = RuleProfile::from_id(RuleProfileId::Freestyle15);
@@ -153,4 +156,39 @@ fn verifier_rejects_altered_defense_false_terminal_wrong_opening_and_guessed_val
         r4.failure_kind,
         Some(VerificationFailureKind::GuessedOrUnprovedClaim)
     );
+}
+
+#[test]
+fn differential_oracle_and_manifest_signer_verify_cleanly() {
+    let diff = run_oracle_differential_check(1337, 9, 25);
+    assert!(diff.all_passed, "differential mismatches: {:?}", diff.mismatches);
+    assert!(diff.states_compared > 50);
+
+    let dir = std::env::temp_dir().join(format!(
+        "fivefold_manifest_test_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.json"), b"{\"ok\":true}").unwrap();
+    std::fs::write(dir.join("b.txt"), b"sample payload").unwrap();
+
+    let manifest = build_release_manifest(
+        &dir,
+        &[("a.json", "evidence"), ("b.txt", "notes")],
+        "deadbeef",
+        "v0.1.0-test",
+    )
+    .unwrap();
+    let txt = format_sha256sums_txt(&manifest);
+    assert!(txt.contains("a.json"));
+    let ok = verify_release_manifest(&dir, &manifest);
+    assert!(ok.all_verified);
+
+    // Tampering a file must trigger hash_mismatches.
+    std::fs::write(dir.join("a.json"), b"{\"ok\":false}").unwrap();
+    let fail = verify_release_manifest(&dir, &manifest);
+    assert!(!fail.all_verified);
+    assert_eq!(fail.hash_mismatches.len(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
 }
