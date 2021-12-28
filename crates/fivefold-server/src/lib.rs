@@ -1,5 +1,6 @@
 pub mod analytics;
 pub mod dto;
+pub mod live_match_runner;
 pub mod puzzles;
 pub mod routes;
 pub mod sessions;

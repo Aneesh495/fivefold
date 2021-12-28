@@ -461,3 +461,99 @@ export interface MultiPvResponse {
   motifs: DetectedMotif[];
   book_match: OpeningBookEntry | null;
 }
+
+export interface ProfileArenaStats {
+  profile_slug: string;
+  games: number;
+  learned_wins: number;
+  draws: number;
+  classical_wins: number;
+  timeouts: number;
+  avg_plies: number;
+}
+
+export interface EloComparisonReport {
+  profile_slug: string;
+  total_games: number;
+  learned_wins: number;
+  classical_wins: number;
+  draws: number;
+  learned_score_rate: number;
+  elo_diff_learned_minus_classical: number;
+  elo_95ci_halfwidth: number;
+}
+
+export interface QuickMatchResponse {
+  elapsed_ms: number;
+  summary: {
+    games_attempted: number;
+    games_completed: number;
+    illegal_moves_observed: number;
+    timeouts_observed: number;
+    per_profile: ProfileArenaStats[];
+  };
+  rollup: {
+    elo_rows: EloComparisonReport[];
+    per_profile_markdown: string;
+    csv_table: string;
+  };
+}
+
+export interface CalibrationResponse {
+  model_id: string;
+  weights_sha256: string;
+  calibration: {
+    sample_count: number;
+    expected_calibration_error: number;
+    learned_brier_score: number;
+    classical_brier_score: number;
+    bins: Array<{
+      bucket_min: number;
+      bucket_max: number;
+      count: number;
+      mean_pred: number;
+      mean_target: number;
+    }>;
+  };
+  ablation: {
+    holdout_samples: number;
+    takeaway: string;
+  };
+}
+
+export interface GameVariationResponse {
+  session_id: string;
+  ply_count: number;
+  tape_integrity_ok: boolean;
+  compact_fen: string;
+  sgf: string;
+  ascii_board: string;
+  threat_matrix: {
+    top_intersections: Array<{
+      coord: Coord;
+      algebraic: string;
+      black_score: number;
+      white_score: number;
+      dual_purpose_weight: number;
+    }>;
+  };
+}
+
+export interface GameAuditLogResponse {
+  session_id: string;
+  dependency_roots_evaluated: number;
+  trace_steps: Array<{
+    depth: number;
+    node_id: number;
+    attacker_move: Coord;
+    attacker_algebraic: string;
+    category: string;
+  }>;
+  report: {
+    status_label: string;
+    total_dag_nodes: number;
+    max_depth: number;
+    sha256_valid: boolean;
+    markdown_summary: string;
+  };
+}

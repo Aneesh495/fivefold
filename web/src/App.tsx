@@ -1,26 +1,34 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiRequestError, fivefoldApi } from './api/client';
+import { ArenaStatsPanel } from './components/ArenaStatsPanel';
 import { BoardGrid, type BoardOverlayMarkers } from './components/BoardGrid';
 import { EvaluationTelemetryPanel } from './components/EvaluationTelemetryPanel';
+import { KeyboardHelpModal } from './components/KeyboardHelpModal';
 import { MultiPvExplorer } from './components/MultiPvExplorer';
 import { OpeningWizard } from './components/OpeningWizard';
 import { PracticePanel } from './components/PracticePanel';
 import { ProfileComparisonPanel } from './components/ProfileComparisonPanel';
 import { ReplayPanel } from './components/ReplayPanel';
 import { ThreatProofPanel } from './components/ThreatProofPanel';
+import { TrainingMetricsPanel } from './components/TrainingMetricsPanel';
+import { VariationTreePanel } from './components/VariationTreePanel';
 import type {
   Action,
   BoardAnalysisResponse,
+  CalibrationResponse,
   CellExplanation,
   Coord,
   EngineEvalKind,
   FivefoldRecord,
+  GameAuditLogResponse,
   GameSnapshot,
+  GameVariationResponse,
   HealthResponse,
   LiveBoardCompareResponse,
   MultiPvResponse,
   OpeningBookEntry,
   PracticePuzzle,
+  QuickMatchResponse,
   ReplayResponse,
   RuleCounterexampleCase,
   RuleProfile,
@@ -64,6 +72,15 @@ export const App: React.FC = () => {
   const [swapAdvisor, setSwapAdvisor] = useState<SwapAdvisorResponse | null>(null);
   const [multiPvData, setMultiPvData] = useState<MultiPvResponse | null>(null);
   const [openingBook, setOpeningBook] = useState<OpeningBookEntry[]>([]);
+  const [quickMatch, setQuickMatch] = useState<QuickMatchResponse | null>(null);
+  const [runningQuickMatch, setRunningQuickMatch] = useState<boolean>(false);
+  const [calibration, setCalibration] = useState<CalibrationResponse | null>(null);
+  const [loadingCalib, setLoadingCalib] = useState<boolean>(false);
+  const [variations, setVariations] = useState<GameVariationResponse | null>(null);
+  const [loadingVariations, setLoadingVariations] = useState<boolean>(false);
+  const [auditLog, setAuditLog] = useState<GameAuditLogResponse | null>(null);
+  const [loadingAuditLog, setLoadingAuditLog] = useState<boolean>(false);
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [fenError, setFenError] = useState<string | null>(null);
 
   const [busyBot, setBusyBot] = useState<boolean>(false);
@@ -585,6 +602,14 @@ export const App: React.FC = () => {
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleExportCurrent()}>
             Export to Replay
           </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            data-testid="open-help-btn"
+            onClick={() => setHelpOpen(true)}
+          >
+            ? Rules &amp; Keys
+          </button>
         </div>
       </section>
 
@@ -780,6 +805,54 @@ export const App: React.FC = () => {
                   }
                 }}
               />
+              <ArenaStatsPanel
+                quickMatch={quickMatch}
+                running={runningQuickMatch}
+                onRunQuickMatch={(games) => {
+                  setRunningQuickMatch(true);
+                  void fivefoldApi
+                    .quickMatch({ games, max_plies: 28 })
+                    .then(setQuickMatch)
+                    .catch((e) => setBannerError(e instanceof Error ? e.message : String(e)))
+                    .finally(() => setRunningQuickMatch(false));
+                }}
+              />
+              <TrainingMetricsPanel
+                calibration={calibration}
+                loading={loadingCalib}
+                onRefreshCalibration={() => {
+                  setLoadingCalib(true);
+                  void fivefoldApi
+                    .calibration()
+                    .then(setCalibration)
+                    .catch((e) => setBannerError(e instanceof Error ? e.message : String(e)))
+                    .finally(() => setLoadingCalib(false));
+                }}
+              />
+              <VariationTreePanel
+                variations={variations}
+                auditLog={auditLog}
+                loadingVariations={loadingVariations}
+                loadingAudit={loadingAuditLog}
+                onRefreshVariations={() => {
+                  if (!snapshot) return;
+                  setLoadingVariations(true);
+                  void fivefoldApi
+                    .gameVariations(snapshot.session_id)
+                    .then(setVariations)
+                    .catch((e) => setBannerError(e instanceof Error ? e.message : String(e)))
+                    .finally(() => setLoadingVariations(false));
+                }}
+                onRunAuditLog={() => {
+                  if (!snapshot) return;
+                  setLoadingAuditLog(true);
+                  void fivefoldApi
+                    .gameAuditLog(snapshot.session_id, 9)
+                    .then(setAuditLog)
+                    .catch((e) => setBannerError(e instanceof Error ? e.message : String(e)))
+                    .finally(() => setLoadingAuditLog(false));
+                }}
+              />
             </>
           )}
 
@@ -813,6 +886,7 @@ export const App: React.FC = () => {
           )}
         </div>
       </main>
+      <KeyboardHelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 };

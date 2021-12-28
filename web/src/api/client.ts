@@ -2,17 +2,21 @@ import type {
   Action,
   ApiErrorPayload,
   BoardAnalysisResponse,
+  CalibrationResponse,
   CellExplanation,
   Color,
   Coord,
   EngineEvalKind,
   FivefoldRecord,
+  GameAuditLogResponse,
   GameSnapshot,
+  GameVariationResponse,
   HealthResponse,
   LiveBoardCompareResponse,
   MultiPvResponse,
   OpeningBookEntry,
   PracticePuzzle,
+  QuickMatchResponse,
   ReplayResponse,
   RifOpeningEntry,
   RuleCounterexampleCase,
@@ -139,5 +143,22 @@ export const fivefoldApi = {
     requestJson<ReplayResponse>('/api/records/import', {
       method: 'POST',
       body: JSON.stringify(params),
+    }),
+
+  quickMatch: (params?: { games?: number; max_plies?: number; seed?: number }) =>
+    requestJson<QuickMatchResponse>('/api/arena/quick-match', {
+      method: 'POST',
+      body: JSON.stringify(params ?? {}),
+    }),
+
+  calibration: () => requestJson<CalibrationResponse>('/api/calibration'),
+
+  gameVariations: (id: string) =>
+    requestJson<GameVariationResponse>(`/api/games/${id}/variations`),
+
+  gameAuditLog: (id: string, max_depth?: number) =>
+    requestJson<GameAuditLogResponse>(`/api/games/${id}/audit-log`, {
+      method: 'POST',
+      body: JSON.stringify({ max_depth }),
     }),
 };
