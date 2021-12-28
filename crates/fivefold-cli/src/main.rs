@@ -7,14 +7,18 @@ use std::time::Instant;
 use clap::{Parser, Subcommand};
 
 use fivefold_arena::{
-    run_arena_campaign, run_audit_suite, run_benchmark_suite, run_full_acceptance_campaign,
-    run_integrated_demo, write_proof_bundle, ArenaConfig,
+    build_frozen_opening_suite, run_arena_campaign, run_audit_suite, run_benchmark_suite,
+    run_full_acceptance_campaign, run_integrated_demo, write_proof_bundle, ArenaConfig,
 };
-use fivefold_core::{validate_and_replay_record, FivefoldRecord, RuleProfile};
+use fivefold_core::{
+    catalog_rif_openings_with_signatures, validate_and_replay_record, FivefoldRecord, RuleProfile,
+};
 use fivefold_eval::{run_three_seed_training_campaign, PolicyValueNet};
 use fivefold_server::{builtin_sample_records, serve_http};
+use fivefold_threat::{audit_proof_certificate_structure, run_motif_proof_benchmark};
 use fivefold_verify::{
-    build_evidence_index, run_semantic_negative_controls, verify_bundle_directory,
+    build_evidence_index, run_oracle_differential_check, run_semantic_negative_controls,
+    verify_bundle_directory,
 };
 
 #[derive(Parser)]
@@ -101,6 +105,23 @@ enum Command {
         bundle: PathBuf,
         #[arg(long, default_value_t = false)]
         negative_controls: bool,
+    },
+    /// Generate frozen Swap2/Soosyrv/RIF opening catalog and verify D4 distinctness.
+    Openings {
+        #[arg(long, default_value = "artifacts/openings")]
+        out: PathBuf,
+    },
+    /// Run built-in motif proof benchmarks and emit DAG structure audit reports.
+    ProofAudit {
+        #[arg(long, default_value = "artifacts/proof_audit")]
+        out: PathBuf,
+    },
+    /// Cross-check incremental Board, Renju recursion, SlowBoardOracle, and FEN roundtrips.
+    DifferentialCheck {
+        #[arg(long, default_value_t = 30)]
+        sequences: usize,
+        #[arg(long, default_value_t = 40)]
+        plies: usize,
     },
     /// Start the Fivefold HTTP API and frontend server.
     Serve {
@@ -378,6 +399,68 @@ async fn run(cli: Cli) -> Result<(), String> {
                 serde_json::to_vec_pretty(&idx).map_err(|e| e.to_string())?,
             )
             .map_err(|e| e.to_string())?;
+            Ok(())
+        }
+        Command::Openings { out } => {
+            fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+            let catalog = catalog_rif_openings_with_signatures();
+            let suite = build_frozen_opening_suite(2026);
+            fs::write(
+                out.join("rif26_signatures.json"),
+                serde_json::to_vec_pretty(&catalog).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+            fs::write(
+                out.join("frozen_opening_suite.json"),
+                serde_json::to_vec_pretty(&suite).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+            println!(
+                "Exported {} RIF openings and {} frozen suite lines (sha256={})",
+                catalog.len(),
+                suite.lines.len(),
+                suite.suite_sha256
+            );
+            Ok(())
+        }
+        Command::ProofAudit { out } => {
+            fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+            let bench = run_motif_proof_benchmark();
+            let mut reports = Vec::with_capacity(bench.len());
+            let mut passed_count = 0usize;
+            for (id, passed, cert) in bench {
+                if passed {
+                    passed_count += 1;
+                }
+                let audit = audit_proof_certificate_structure(&cert);
+                fs::write(out.join(format!("{id}_audit.md")), &audit.markdown_summary)
+                    .map_err(|e| e.to_string())?;
+                reports.push(audit);
+            }
+            fs::write(
+                out.join("motif_audits.json"),
+                serde_json::to_vec_pretty(&reports).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+            println!("Motif Proof Audit: {passed_count}/{} templates passed", reports.len());
+            if passed_count != reports.len() {
+                return Err("one or more motif proof benchmarks failed".to_string());
+            }
+            Ok(())
+        }
+        Command::DifferentialCheck { sequences, plies } => {
+            let report = run_oracle_differential_check(2026_09_30, sequences, plies);
+            println!(
+                "Differential Check: sequences={}, states={}, fen_roundtrips={}, passed={}, mismatches={}",
+                report.sequences_tested,
+                report.states_compared,
+                report.fen_roundtrips_checked,
+                report.all_passed,
+                report.mismatches.len()
+            );
+            if !report.all_passed {
+                return Err(format!("differential mismatches: {:?}", report.mismatches));
+            }
             Ok(())
         }
         Command::Serve {

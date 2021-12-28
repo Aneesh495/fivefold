@@ -181,4 +181,42 @@ async fn server_supports_swap2_renju_explanations_analysis_and_replay() {
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert_eq!(bad_imp["code"], "sgf_parse");
+
+    // 4. Test opening book, multi-pv, variations, audit-log, calibration, and quick-match!
+    let (s, book) = json_req(&app, "GET", "/api/openings/book", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(book.as_array().unwrap().len() >= 4);
+
+    let (s, mpv) = json_req(&app, "GET", &format!("/api/games/{tid}/multi-pv"), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(mpv["lines"].is_array());
+
+    let (s, vars) = json_req(&app, "GET", &format!("/api/games/{tid}/variations"), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(vars["tape_integrity_ok"], true);
+    assert!(vars["sgf"].as_str().unwrap().contains("SZ[15]"));
+
+    let (s, audit_log) = json_req(
+        &app,
+        "POST",
+        &format!("/api/games/{tid}/audit-log"),
+        Some(serde_json::json!({ "max_depth": 5 })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(audit_log["report"]["sha256_valid"], true);
+
+    let (s, calib) = json_req(&app, "GET", "/api/calibration", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(!calib["calibration"]["bins"].as_array().unwrap().is_empty());
+
+    let (s, qm) = json_req(
+        &app,
+        "POST",
+        "/api/arena/quick-match",
+        Some(serde_json::json!({ "games": 4, "max_plies": 12, "seed": 42 })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(qm["summary"]["games_completed"], 4);
 }
