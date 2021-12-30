@@ -1,10 +1,12 @@
 pub mod board;
 pub mod board_history_diff;
+pub mod board_metrics;
 pub mod canonical_openings;
 pub mod compact_fen;
 pub mod coord;
 pub mod error;
 pub mod explain;
+pub mod gomocup_protocol;
 pub mod line_index;
 pub mod opening;
 pub mod opening_book;
@@ -15,6 +17,7 @@ pub mod profile;
 pub mod psq;
 pub mod record;
 pub mod renju;
+pub mod renju_curriculum;
 pub mod renju_diagnostics;
 pub mod symmetry;
 pub mod threat_matrix;
@@ -27,6 +30,10 @@ pub use board_history_diff::{
     render_ascii_board, BranchSummary, DiffTape, MoveDelta, PositionHashIndex,
     PositionIndexEntry, VariationNode, VariationTree,
 };
+pub use board_metrics::{
+    analyze_board_spatial, compute_influence_heatmap, extension_frontier, find_stone_clusters,
+    InfluenceCell, SpatialBoardReport, StoneCluster,
+};
 pub use canonical_openings::{
     classify_rif_three_stone_opening, rif_26_openings, RifOpeningEntry, RifOpeningFamily,
     RifOpeningMatch,
@@ -38,6 +45,11 @@ pub use compact_fen::{
 pub use coord::{Cell, Color, Coord, Direction, Seat, Symmetry};
 pub use error::CoreError;
 pub use explain::{explain_cell, CellExplanation};
+pub use gomocup_protocol::{
+    format_gomocup_action_response, format_gomocup_xy, parse_gomocup_board_block,
+    parse_gomocup_line, parse_gomocup_xy, reconstruct_board_moves, GomocupCommand,
+    GomocupTurnOwner,
+};
 pub use line_index::{BoardGeometry, BoardWindowStats, FiveWindow};
 pub use opening::{
     Action, DrawReason, GameOutcome, GameState, HistoryEntry, OpeningPhase, SwapDecision, WinReason,
@@ -57,6 +69,10 @@ pub use record::{
     FivefoldRecord, InitialStone, ValidatedRecord,
 };
 pub use renju::{evaluate_black_move_renju, is_black_forbidden_renju, FoulKind, RenjuEvaluation};
+pub use renju_curriculum::{
+    builtin_renju_curriculum, verify_all_renju_curriculum_cases, CurriculumVerificationSummary,
+    RenjuCurriculumCase,
+};
 pub use renju_diagnostics::{
     audit_renju_board, compare_profile_legality_on_board, ProfileDivergenceSummary, RenjuBoardAudit,
     RenjuPromotionWitness,
