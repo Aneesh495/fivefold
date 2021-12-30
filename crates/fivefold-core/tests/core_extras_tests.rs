@@ -1,10 +1,12 @@
 use fivefold_core::{
-    audit_renju_board, build_threat_matrix, catalog_rif_openings_with_signatures,
+    analyze_board_spatial, audit_renju_board, build_threat_matrix, catalog_rif_openings_with_signatures,
     classify_rif_three_stone_opening, compare_profile_legality_on_board, decode_compact_fen,
-    encode_compact_fen, filter_distinct_d4_proposals, parse_algebraic_move_sequence,
-    render_ascii_board, rif_26_openings, validate_soosyrv_proposals_distinct,
-    validate_swap2_three_stone_opening, Action, Board, BoardGeometry, Color, Coord, CoreError,
-    DiffTape, GameState, RuleProfile, RuleProfileId, Symmetry, VariationTree, WinRule,
+    encode_compact_fen, filter_distinct_d4_proposals, format_gomocup_xy, parse_algebraic_move_sequence,
+    parse_gomocup_board_block, parse_gomocup_line, render_ascii_board, rif_26_openings,
+    validate_soosyrv_proposals_distinct, validate_swap2_three_stone_opening,
+    verify_all_renju_curriculum_cases, Action, Board, BoardGeometry, Color, Coord, CoreError,
+    DiffTape, GameState, GomocupCommand, RuleProfile, RuleProfileId, Symmetry, VariationTree,
+    WinRule,
 };
 
 #[test]
@@ -145,4 +147,28 @@ fn opening_validator_enforces_d4_distinct_proposals_and_swap2() {
         &[Coord::new(6, 7), Coord::new(8, 7), Coord::new(7, 8), Coord::new(6, 8)],
     );
     assert_eq!(filtered.len(), 2);
+}
+
+#[test]
+fn renju_curriculum_gomocup_and_spatial_metrics_pass() {
+    let curr = verify_all_renju_curriculum_cases();
+    assert!(curr.failures.is_empty(), "curriculum failures: {:?}", curr.failures);
+    assert_eq!(curr.passed_cases, curr.total_cases);
+
+    let start = parse_gomocup_line("START 15", 15).unwrap();
+    assert_eq!(start, GomocupCommand::Start { board_size: 15 });
+    let turn = parse_gomocup_line("TURN 7,7", 15).unwrap();
+    assert_eq!(turn, GomocupCommand::Turn { coord: Coord::new(7, 7) });
+    assert_eq!(format_gomocup_xy(Coord::new(7, 8)), "8,7");
+    let blk = parse_gomocup_board_block(&["7,7,1", "8,7,2", "DONE"], 15, false).unwrap();
+    assert!(matches!(blk, GomocupCommand::Board { .. }));
+
+    let mut b = Board::new(15, WinRule::ExactlyFive, WinRule::ExactlyFive).unwrap();
+    b.place_stone(Coord::new(7, 7), Color::Black).unwrap();
+    b.place_stone(Coord::new(7, 8), Color::Black).unwrap();
+    b.place_stone(Coord::new(2, 2), Color::White).unwrap();
+    let sp = analyze_board_spatial(&b, 10);
+    assert_eq!(sp.black_clusters.len(), 1);
+    assert_eq!(sp.white_clusters.len(), 1);
+    assert!(!sp.top_influence_squares.is_empty());
 }
