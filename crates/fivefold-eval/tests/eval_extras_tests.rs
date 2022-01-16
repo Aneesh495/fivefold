@@ -1,8 +1,9 @@
 use fivefold_core::{Board, Color, Coord, RuleProfile, RuleProfileId};
 use fivefold_eval::{
-    compute_move_priors, evaluate_shape_and_foul_pressure, evaluate_value_calibration,
-    fine_tune_value_td_lambda, generate_self_play_dataset, normalized_prior_entropy,
-    run_eval_ablation, summarize_dataset_split, train_policy_value_net, PriorConfig,
+    compute_move_priors, evaluate_shape_and_foul_pressure, evaluate_tactical_v2,
+    evaluate_value_calibration, fine_tune_value_td_lambda, generate_mixed_profile_curriculum,
+    generate_self_play_dataset, normalized_prior_entropy, run_eval_ablation,
+    summarize_dataset_split, train_policy_value_net, CurriculumSchedule, PriorConfig,
     TdLearnerConfig,
 };
 
@@ -48,4 +49,16 @@ fn dataset_manifest_and_ablation_report_compare_baselines() {
     assert!(!priors.is_empty());
     let ent = normalized_prior_entropy(&priors);
     assert!(ent >= 0.0 && ent <= 1.0001);
+
+    let v2 = evaluate_tactical_v2(&mut b, &swap2, Color::Black);
+    assert!(v2.own_pattern_pressure_cp >= 0);
+
+    let (c_train, c_hold, c_stats) =
+        generate_mixed_profile_curriculum(&CurriculumSchedule {
+            games_per_profile: 2,
+            max_plies_per_game: 16,
+            ..Default::default()
+        });
+    assert_eq!(c_stats.total_games, 8);
+    assert!(c_train.len() + c_hold.len() > 20);
 }

@@ -5,7 +5,9 @@ pub mod dataset_io;
 pub mod features;
 pub mod model;
 pub mod policy_priors;
+pub mod selfplay_curriculum;
 pub mod shape_table;
+pub mod tactical_eval_v2;
 pub mod td_learner;
 pub mod trainer;
 
@@ -20,7 +22,11 @@ pub use model::{HoldoutEvalMetrics, PolicyValueNet, TrainEpochMetrics};
 pub use policy_priors::{
     compute_move_priors, normalized_prior_entropy, softmax_logits, CandidatePrior, PriorConfig,
 };
+pub use selfplay_curriculum::{
+    generate_mixed_profile_curriculum, CurriculumGenStats, CurriculumSchedule,
+};
 pub use shape_table::{evaluate_shape_and_foul_pressure, ShapeAndFoulMetrics};
+pub use tactical_eval_v2::{evaluate_tactical_v2, TacticalEvalV2Breakdown};
 pub use td_learner::{
     compute_value_mse, fine_tune_value_td_lambda, TdEpochStat, TdLearnerConfig, TdTrainingSummary,
 };
