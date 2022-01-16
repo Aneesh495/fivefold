@@ -1,8 +1,10 @@
 use fivefold_core::{Board, Color, Coord, RuleProfile, RuleProfileId};
 use fivefold_threat::{
-    analyze_defense_cover, audit_proof_certificate_structure, compute_conspiracy_bounds,
-    evaluate_counterexample_suite, export_proof_dag_dot, run_motif_proof_benchmark, solve_pns,
-    solve_threat_tree, solve_vcf, PnsLimits, ProofStatus, ThreatTreeLimits, VcfLimits,
+    analyze_defense_cover, audit_proof_certificate_structure, canonicalize_proof_certificate,
+    compute_conspiracy_bounds, compute_threat_heatmap, evaluate_counterexample_suite,
+    export_proof_dag_dot, render_clustered_proof_dot, run_motif_proof_benchmark, solve_pns,
+    solve_threat_tree, solve_vcf, verify_defensive_candidates_against_vcf, PnsLimits, ProofStatus,
+    ThreatTreeLimits, VcfLimits,
 };
 
 #[test]
@@ -120,4 +122,14 @@ fn motif_benchmark_threat_tree_and_proof_audit_pass() {
     );
     assert!(matches!(out.certificate.status, ProofStatus::ProvedWin { .. }));
     assert!(!out.trace_steps.is_empty());
+
+    let (canon_cert, stats) = canonicalize_proof_certificate(&out.certificate);
+    assert!(stats.canonical_nodes >= 1);
+    assert!(render_clustered_proof_dot(&canon_cert).contains("digraph CanonicalProofDag"));
+
+    let heat = compute_threat_heatmap(&mut b, &free, 12);
+    assert!(!heat.hot_squares.is_empty());
+
+    let def_suite = verify_defensive_candidates_against_vcf(&mut b, &free, Color::White, 7, 8);
+    assert!(!def_suite.entries.is_empty());
 }
