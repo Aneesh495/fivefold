@@ -1,5 +1,6 @@
 pub mod certificate;
 pub mod counterexample;
+pub mod dag_canonicalizer;
 pub mod dbs;
 pub mod dfpn;
 pub mod pattern_proofs;
@@ -8,8 +9,10 @@ pub mod proof_audit_log;
 pub mod proof_serializer;
 pub mod threat;
 pub mod threat_algebra;
+pub mod threat_heatmap;
 pub mod threat_tree_search;
 pub mod vcf;
+pub mod vcf_defense_proof;
 pub mod vct;
 
 pub use certificate::{
@@ -17,6 +20,9 @@ pub use certificate::{
     SearchKind, UnresolvedReason,
 };
 pub use counterexample::{evaluate_counterexample_suite, RuleCounterexampleCase};
+pub use dag_canonicalizer::{
+    canonicalize_proof_certificate, render_clustered_proof_dot, CanonicalDagStats,
+};
 pub use dbs::{explore_dependency_forest, DependencyForestReport, DependencyNode};
 pub use dfpn::{solve_dfpn, DfpnLimits};
 pub use pattern_proofs::{
@@ -38,8 +44,12 @@ pub use threat_algebra::{
     analyze_defense_cover, build_threat_interaction_matrix, export_proof_dag_dot,
     DefenseCoverAnalysis, ThreatPairRelation,
 };
+pub use threat_heatmap::{compute_threat_heatmap, ThreatHeatCell, ThreatHeatmapReport};
 pub use threat_tree_search::{
     solve_threat_tree, DependencyStepTrace, ThreatTreeLimits, ThreatTreeOutcome,
 };
 pub use vcf::{solve_vcf, VcfLimits};
+pub use vcf_defense_proof::{
+    verify_defensive_candidates_against_vcf, DefenseSuiteReport, DefenseSurvivalResult,
+};
 pub use vct::{solve_vct, VctLimits};
