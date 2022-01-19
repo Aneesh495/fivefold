@@ -1,8 +1,9 @@
 use fivefold_core::{Action, Board, Color, Coord, GameState, RuleProfile, RuleProfileId};
 use fivefold_search::{
     deduplicate_root_moves_by_d4, evaluate_swap_decision, rank_soosyrv_fifth_proposals,
-    run_controlled_search, search_threat_quiescence, solve_small_board_cross_checked,
-    BoundedEndgameDb, EvalMode, SearchLimits, TablebaseVerdict, TimeManagerConfig,
+    run_controlled_search, run_puct_guide, search_threat_quiescence,
+    solve_small_board_cross_checked, BoundedEndgameDb, EvalMode, PuctConfig, SearchLimits,
+    TablebaseVerdict, TimeManagerConfig, TtBoundKind, TtSlotEntry, TwoTierTranspositionTable,
 };
 use fivefold_threat::ProofStatus;
 
@@ -97,4 +98,24 @@ fn quiescence_and_small_board_exact_cross_check() {
     );
     assert_eq!(ctrl.best_move, Some(Coord::new(2, 4)));
     assert!(!ctrl.iterations.is_empty());
+
+    let puct = run_puct_guide(&mut b5, &p5, Color::Black, None, PuctConfig::default());
+    assert_eq!(puct.best_move, Some(Coord::new(2, 4)));
+
+    let mut tt = TwoTierTranspositionTable::with_bucket_pow2(8);
+    tt.store(
+        TtSlotEntry {
+            key_hi: 11,
+            key_lo: 22,
+            best_move: Some(Coord::new(2, 4)),
+            score_cp: 99_500,
+            depth: 5,
+            bound: TtBoundKind::Exact,
+            age: 0,
+        },
+        3,
+    );
+    let hit = tt.probe(11, 22, 3).unwrap();
+    assert_eq!(hit.score_cp, 99_500);
+    assert_eq!(tt.telemetry().hits, 1);
 }
