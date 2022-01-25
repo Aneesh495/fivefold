@@ -1,7 +1,8 @@
 use std::fs;
 use fivefold_arena::{
     build_arena_rollup_report, build_frozen_opening_suite, generate_and_verify_proof_batch,
-    run_arena_campaign, run_audit_suite, run_integrated_demo, write_proof_bundle, ArenaConfig,
+    run_arena_campaign, run_audit_suite, run_cross_engine_arbiter, run_integrated_demo,
+    write_proof_bundle, ArbiterEngineKind, ArenaConfig,
 };
 use fivefold_eval::PolicyValueNet;
 use fivefold_verify::{run_semantic_negative_controls, verify_bundle_directory};
@@ -60,4 +61,13 @@ fn audit_and_arena_smoke_pass() {
     let suite = build_frozen_opening_suite(42);
     assert!(suite.lines.len() >= 30);
     assert_eq!(suite.suite_sha256.len(), 64);
+
+    let arb = run_cross_engine_arbiter(
+        ArbiterEngineKind::LearnedAlphaBeta,
+        ArbiterEngineKind::PuctPolicyGuide,
+        &net,
+        2,
+        14,
+    );
+    assert_eq!(arb.total_games, 4);
 }
