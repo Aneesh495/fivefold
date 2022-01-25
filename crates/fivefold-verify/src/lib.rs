@@ -4,6 +4,7 @@ pub mod manifest_signer;
 pub mod negative_controls;
 pub mod oracle_differential;
 pub mod proof_checker;
+pub mod record_corruptor;
 pub mod replay_auditor;
 
 pub use bundle_verifier::{
@@ -22,4 +23,7 @@ pub use oracle_differential::{
     run_oracle_differential_check, DifferentialMismatch, DifferentialReport,
 };
 pub use proof_checker::{verify_proof_certificate, ProofVerificationResult, VerificationFailureKind};
+pub use record_corruptor::{
+    run_adversarial_corruption_suite, CorruptionProbeResult, CorruptionSuiteReport,
+};
 pub use replay_auditor::{audit_replay_record, ReplayAuditReport};

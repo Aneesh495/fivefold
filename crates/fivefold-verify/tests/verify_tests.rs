@@ -4,8 +4,9 @@ use fivefold_threat::{
     VctLimits,
 };
 use fivefold_verify::{
-    build_release_manifest, format_sha256sums_txt, run_oracle_differential_check,
-    verify_proof_certificate, verify_release_manifest, VerificationFailureKind,
+    build_release_manifest, format_sha256sums_txt, run_adversarial_corruption_suite,
+    run_oracle_differential_check, verify_proof_certificate, verify_release_manifest,
+    VerificationFailureKind,
 };
 
 fn make_vcf_board() -> (RuleProfile, Board) {
@@ -191,4 +192,8 @@ fn differential_oracle_and_manifest_signer_verify_cleanly() {
     assert!(!fail.all_verified);
     assert_eq!(fail.hash_mismatches.len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
+
+    let corrupt = run_adversarial_corruption_suite();
+    assert!(corrupt.all_rejected, "corrupt suite probes failed: {:?}", corrupt.probes);
+    assert!(corrupt.total_probes >= 8);
 }
