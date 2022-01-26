@@ -17,12 +17,14 @@ import type {
   OpeningBookEntry,
   PracticePuzzle,
   QuickMatchResponse,
+  RenjuCurriculumCase,
   ReplayResponse,
   RifOpeningEntry,
   RuleCounterexampleCase,
   RuleProfile,
   Seat,
   SessionMode,
+  SpatialAndHeatmapResponse,
   SwapAdvisorResponse,
 } from '../types/api';
 
@@ -161,4 +163,15 @@ export const fivefoldApi = {
       method: 'POST',
       body: JSON.stringify({ max_depth }),
     }),
+
+  renjuCurriculum: () => requestJson<RenjuCurriculumCase[]>('/api/renju/curriculum'),
+
+  loadCurriculumCase: (case_id: string) =>
+    requestJson<GameSnapshot>('/api/renju/curriculum/load', {
+      method: 'POST',
+      body: JSON.stringify({ case_id }),
+    }),
+
+  spatialHeatmap: (id: string) =>
+    requestJson<SpatialAndHeatmapResponse>(`/api/games/${id}/spatial-heatmap`),
 };

@@ -557,3 +557,58 @@ export interface GameAuditLogResponse {
     markdown_summary: string;
   };
 }
+
+export interface RenjuCurriculumCase {
+  id: string;
+  title: string;
+  stones: Array<[Coord, Color]>;
+  probe: Coord;
+  expected_black_legal: boolean;
+  expected_foul: string | null;
+  expected_exact_five_win: boolean;
+  expected_win_precedence_override: boolean;
+  rule_citation: string;
+}
+
+export interface SpatialAndHeatmapResponse {
+  session_id: string;
+  to_move: Color;
+  spatial: {
+    black_clusters: unknown[];
+    white_clusters: unknown[];
+    black_frontier: Coord[];
+    white_frontier: Coord[];
+    net_territorial_balance: number;
+  };
+  heatmap: {
+    hot_squares: Array<{
+      coord: Coord;
+      algebraic: string;
+      black_potential: number;
+      white_potential: number;
+      black_forbidden: boolean;
+    }>;
+  };
+  eval_v2: {
+    score_for_to_move_cp: number;
+    connectivity_bridge_cp: number;
+    own_fork_threats: number;
+    opp_fork_threats: number;
+  };
+  puct: {
+    best_move: Coord | null;
+    total_simulations: number;
+    children: Array<{
+      coord: Coord;
+      algebraic: string;
+      visits: number;
+      mean_value: number;
+      prior: number;
+    }>;
+  };
+  defense_suite: {
+    surviving_moves: Coord[];
+    entries: unknown[];
+  };
+  gomocup_suggested_wire: string;
+}

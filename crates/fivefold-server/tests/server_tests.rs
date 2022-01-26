@@ -219,4 +219,12 @@ async fn server_supports_swap2_renju_explanations_analysis_and_replay() {
     .await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(qm["summary"]["games_completed"], 4);
+
+    let (s, curr) = json_req(&app, "GET", "/api/renju/curriculum", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(curr.as_array().unwrap().len() >= 12);
+
+    let (s, hm) = json_req(&app, "GET", &format!("/api/games/{tid}/spatial-heatmap"), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(hm["heatmap"]["hot_squares"].is_array());
 }
