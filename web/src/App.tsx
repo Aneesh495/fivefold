@@ -8,7 +8,10 @@ import { MultiPvExplorer } from './components/MultiPvExplorer';
 import { OpeningWizard } from './components/OpeningWizard';
 import { PracticePanel } from './components/PracticePanel';
 import { ProfileComparisonPanel } from './components/ProfileComparisonPanel';
+import { RenjuCurriculumPanel } from './components/RenjuCurriculumPanel';
 import { ReplayPanel } from './components/ReplayPanel';
+import { RifCatalogPanel } from './components/RifCatalogPanel';
+import { ThreatHeatmapPanel } from './components/ThreatHeatmapPanel';
 import { ThreatProofPanel } from './components/ThreatProofPanel';
 import { TrainingMetricsPanel } from './components/TrainingMetricsPanel';
 import { VariationTreePanel } from './components/VariationTreePanel';
@@ -29,11 +32,14 @@ import type {
   OpeningBookEntry,
   PracticePuzzle,
   QuickMatchResponse,
+  RenjuCurriculumCase,
   ReplayResponse,
+  RifOpeningEntry,
   RuleCounterexampleCase,
   RuleProfile,
   Seat,
   SessionMode,
+  SpatialAndHeatmapResponse,
   StoneCellView,
   SwapAdvisorResponse,
   ThreatInstance,
@@ -80,6 +86,10 @@ export const App: React.FC = () => {
   const [loadingVariations, setLoadingVariations] = useState<boolean>(false);
   const [auditLog, setAuditLog] = useState<GameAuditLogResponse | null>(null);
   const [loadingAuditLog, setLoadingAuditLog] = useState<boolean>(false);
+  const [rifOpenings, setRifOpenings] = useState<RifOpeningEntry[]>([]);
+  const [renjuCurriculum, setRenjuCurriculum] = useState<RenjuCurriculumCase[]>([]);
+  const [spatialHeatmap, setSpatialHeatmap] = useState<SpatialAndHeatmapResponse | null>(null);
+  const [loadingHeatmap, setLoadingHeatmap] = useState<boolean>(false);
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [fenError, setFenError] = useState<string | null>(null);
 
@@ -137,13 +147,15 @@ export const App: React.FC = () => {
   useEffect(() => {
     (async () => {
       try {
-        const [h, profs, pzs, smps, cxs, book] = await Promise.all([
+        const [h, profs, pzs, smps, cxs, book, rifs, curr] = await Promise.all([
           fivefoldApi.health(),
           fivefoldApi.profiles(),
           fivefoldApi.puzzles(),
           fivefoldApi.samples(),
           fivefoldApi.counterexamples(),
           fivefoldApi.openingBook(),
+          fivefoldApi.rif26Openings(),
+          fivefoldApi.renjuCurriculum(),
         ]);
         setHealth(h);
         setProfiles(profs);
@@ -151,6 +163,8 @@ export const App: React.FC = () => {
         setSamples(smps);
         setCounterexamples(cxs);
         setOpeningBook(book);
+        setRifOpenings(rifs);
+        setRenjuCurriculum(curr);
 
         const savedId = window.sessionStorage.getItem('fivefold_session_id');
         if (savedId) {
@@ -710,20 +724,68 @@ export const App: React.FC = () => {
           )}
 
           {activeTab === 'practice' && (
-            <PracticePanel
-              puzzles={puzzles}
-              activePuzzleId={activePuzzle?.puzzle_id ?? null}
-              onSelectPuzzle={(pz) => {
-                setSelectedProfile(pz.profile_slug);
-                setSelectedMode('practice');
-                setActiveTab('play');
-                void startNewGame({
-                  profileSlug: pz.profile_slug,
-                  mode: 'practice',
-                  puzzle: pz,
-                });
-              }}
-            />
+            <>
+              <PracticePanel
+                puzzles={puzzles}
+                activePuzzleId={activePuzzle?.puzzle_id ?? null}
+                onSelectPuzzle={(pz) => {
+                  setSelectedProfile(pz.profile_slug);
+                  setSelectedMode('practice');
+                  setActiveTab('play');
+                  void startNewGame({
+                    profileSlug: pz.profile_slug,
+                    mode: 'practice',
+                    puzzle: pz,
+                  });
+                }}
+              />
+              <RenjuCurriculumPanel
+                cases={renjuCurriculum}
+                onLoadCase={async (tc) => {
+                  setBannerError(null);
+                  try {
+                    const snap = await fivefoldApi.loadCurriculumCase(tc.id);
+                    setSelectedProfile('renju-rif');
+                    setSelectedMode('practice');
+                    setSnapshot(snap);
+                    setCursor(tc.probe);
+                    const expl = await fivefoldApi.explain(snap.session_id, tc.probe);
+                    setExplanation(expl);
+                    setActiveTab('play');
+                  } catch (e) {
+                    setBannerError(e instanceof Error ? e.message : String(e));
+                  }
+                }}
+              />
+              <RifCatalogPanel
+                openings={rifOpenings}
+                onLoadOpening={async (o) => {
+                  setBannerError(null);
+                  try {
+                    let cur = await fivefoldApi.createGame({
+                      profile_slug: 'renju-rif',
+                      mode: 'human_vs_human',
+                      human_seat: 'player_one',
+                      time_budget_ms: timeBudgetMs,
+                      seat1_eval: seat1Eval,
+                      seat2_eval: seat2Eval,
+                    });
+                    for (const mv of [o.move1, o.move2, o.move3]) {
+                      cur = await fivefoldApi.applyAction(cur.session_id, {
+                        type: 'place_stone',
+                        coord: mv,
+                      });
+                    }
+                    setSelectedProfile('renju-rif');
+                    setSelectedMode('human_vs_human');
+                    setSnapshot(cur);
+                    setActiveTab('play');
+                  } catch (e) {
+                    setBannerError(e instanceof Error ? e.message : String(e));
+                  }
+                }}
+              />
+            </>
           )}
 
           {activeTab === 'compare' && (
@@ -851,6 +913,19 @@ export const App: React.FC = () => {
                     .then(setAuditLog)
                     .catch((e) => setBannerError(e instanceof Error ? e.message : String(e)))
                     .finally(() => setLoadingAuditLog(false));
+                }}
+              />
+              <ThreatHeatmapPanel
+                data={spatialHeatmap}
+                loading={loadingHeatmap}
+                onRefresh={() => {
+                  if (!snapshot) return;
+                  setLoadingHeatmap(true);
+                  void fivefoldApi
+                    .spatialHeatmap(snapshot.session_id)
+                    .then(setSpatialHeatmap)
+                    .catch((e) => setBannerError(e instanceof Error ? e.message : String(e)))
+                    .finally(() => setLoadingHeatmap(false));
                 }}
               />
             </>

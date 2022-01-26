@@ -23,6 +23,9 @@ use crate::analytics::{
     compare_live_board, create_from_fen, evaluate_live_swap, export_fen, get_counterexamples,
     get_multi_pv, get_opening_book, get_rif26_openings, proof_to_dot,
 };
+use crate::heatmap_api::{
+    get_renju_curriculum, get_spatial_and_heatmap, load_renju_curriculum_case,
+};
 use crate::live_match_runner::{
     get_game_variations, get_model_calibration, run_game_audit_log, run_quick_match_arena,
 };
@@ -56,6 +59,8 @@ pub fn build_router(state: AppState, web_dist_dir: Option<PathBuf>) -> Router {
         .route("/api/counterexamples", get(get_counterexamples))
         .route("/api/openings/rif26", get(get_rif26_openings))
         .route("/api/openings/book", get(get_opening_book))
+        .route("/api/renju/curriculum", get(get_renju_curriculum))
+        .route("/api/renju/curriculum/load", post(load_renju_curriculum_case))
         .route("/api/arena/quick-match", post(run_quick_match_arena))
         .route("/api/calibration", get(get_model_calibration))
         .route("/api/proof-dot", post(proof_to_dot))
@@ -67,6 +72,7 @@ pub fn build_router(state: AppState, web_dist_dir: Option<PathBuf>) -> Router {
         .route("/api/games/{id}/undo", post(undo_game_move))
         .route("/api/games/{id}/analyze", post(analyze_game))
         .route("/api/games/{id}/multi-pv", get(get_multi_pv))
+        .route("/api/games/{id}/spatial-heatmap", get(get_spatial_and_heatmap))
         .route("/api/games/{id}/variations", get(get_game_variations))
         .route("/api/games/{id}/audit-log", post(run_game_audit_log))
         .route("/api/games/{id}/explain", post(explain_square))
