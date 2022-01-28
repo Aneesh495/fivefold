@@ -1,10 +1,11 @@
 use fivefold_core::{Board, Color, Coord, RuleProfile, RuleProfileId};
 use fivefold_eval::{
-    compute_move_priors, evaluate_shape_and_foul_pressure, evaluate_tactical_v2,
+    compare_model_weights, compute_move_priors, diagnose_training_samples,
+    evaluate_opening_balance_table, evaluate_shape_and_foul_pressure, evaluate_tactical_v2,
     evaluate_value_calibration, fine_tune_value_td_lambda, generate_mixed_profile_curriculum,
-    generate_self_play_dataset, normalized_prior_entropy, run_eval_ablation,
-    summarize_dataset_split, train_policy_value_net, CurriculumSchedule, PriorConfig,
-    TdLearnerConfig,
+    generate_self_play_dataset, load_verified_checkpoint, normalized_prior_entropy,
+    run_eval_ablation, save_verified_checkpoint, summarize_dataset_split, train_policy_value_net,
+    CurriculumSchedule, PriorConfig, TdLearnerConfig,
 };
 
 #[test]
@@ -61,4 +62,19 @@ fn dataset_manifest_and_ablation_report_compare_baselines() {
         });
     assert_eq!(c_stats.total_games, 8);
     assert!(c_train.len() + c_hold.len() > 20);
+
+    let diag = diagnose_training_samples(&c_train);
+    assert!(diag.sample_count > 10);
+
+    let drift = compare_model_weights(&net_td, &net_td);
+    assert!(drift.policy_l2_distance < 1e-6);
+
+    let tmp_ckpt = std::env::temp_dir().join(format!("ff_ckpt_{}.json", std::process::id()));
+    let saved_sha = save_verified_checkpoint(&net_td, &tmp_ckpt).unwrap();
+    let loaded = load_verified_checkpoint(&tmp_ckpt).unwrap();
+    assert_eq!(loaded.weights_sha256, saved_sha);
+    let _ = std::fs::remove_file(&tmp_ckpt);
+
+    let bal = evaluate_opening_balance_table(&mut b, &swap2, Some(&loaded), 6);
+    assert!(!bal.most_balanced_proposals.is_empty());
 }

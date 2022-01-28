@@ -1,9 +1,12 @@
 pub mod ablation;
 pub mod calibration;
+pub mod checkpoint_store;
 pub mod classical;
 pub mod dataset_io;
+pub mod dataset_stats;
 pub mod features;
 pub mod model;
+pub mod opening_prior_table;
 pub mod policy_priors;
 pub mod selfplay_curriculum;
 pub mod shape_table;
@@ -13,12 +16,21 @@ pub mod trainer;
 
 pub use ablation::{run_eval_ablation, EvalAblationReport};
 pub use calibration::{evaluate_value_calibration, CalibrationBin, ValueCalibrationReport};
+pub use checkpoint_store::{
+    compare_model_weights, load_verified_checkpoint, save_verified_checkpoint, ModelDriftMetrics,
+};
 pub use classical::{evaluate_classical, EvalBreakdown};
 pub use dataset_io::{summarize_dataset_split, DatasetManifest};
+pub use dataset_stats::{
+    diagnose_training_samples, DatasetDiagnosticsReport, FeatureDistributionStat,
+};
 pub use features::{
     extract_board_features, extract_move_features, BOARD_FEATURE_DIM, MOVE_FEATURE_DIM,
 };
 pub use model::{HoldoutEvalMetrics, PolicyValueNet, TrainEpochMetrics};
+pub use opening_prior_table::{
+    evaluate_opening_balance_table, OpeningBalanceTable, OpeningChoicePrior,
+};
 pub use policy_priors::{
     compute_move_priors, normalized_prior_entropy, softmax_logits, CandidatePrior, PriorConfig,
 };
