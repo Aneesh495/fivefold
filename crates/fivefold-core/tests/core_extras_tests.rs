@@ -1,12 +1,16 @@
 use fivefold_core::{
-    analyze_board_spatial, audit_renju_board, build_threat_matrix, catalog_rif_openings_with_signatures,
-    classify_rif_three_stone_opening, compare_profile_legality_on_board, decode_compact_fen,
-    encode_compact_fen, filter_distinct_d4_proposals, format_gomocup_xy, parse_algebraic_move_sequence,
-    parse_gomocup_board_block, parse_gomocup_line, render_ascii_board, rif_26_openings,
+    analyze_board_spatial, analyze_quadrant_balance, audit_renju_board, build_threat_matrix,
+    builtin_opening_atlas, catalog_rif_openings_with_signatures,
+    check_opening_balance_invariants, classify_rif_three_stone_opening,
+    compare_profile_legality_on_board, decode_board_binary, decode_compact_fen,
+    encode_board_binary, encode_compact_fen, export_annotated_sgf, filter_distinct_d4_proposals,
+    filter_opening_atlas, find_fork_intersections, format_gomocup_xy, generate_legal_candidates,
+    inspect_square_geometry, parse_algebraic_move_sequence, parse_gomocup_board_block,
+    parse_gomocup_line, render_ascii_board, rif_26_openings, summarize_tournament_fairness,
     validate_soosyrv_proposals_distinct, validate_swap2_three_stone_opening,
-    verify_all_renju_curriculum_cases, Action, Board, BoardGeometry, Color, Coord, CoreError,
-    DiffTape, GameState, GomocupCommand, RuleProfile, RuleProfileId, Symmetry, VariationTree,
-    WinRule,
+    verify_all_renju_curriculum_cases, verify_d4_group_axioms, Action, Board, BoardGeometry,
+    CandidateGenPolicy, Color, Coord, CoreError, DiffTape, GameState, GomocupCommand, RuleProfile,
+    RuleProfileId, SgfExportOptions, Symmetry, VariationTree, WinRule,
 };
 
 #[test]
@@ -171,4 +175,31 @@ fn renju_curriculum_gomocup_and_spatial_metrics_pass() {
     assert_eq!(sp.black_clusters.len(), 1);
     assert_eq!(sp.white_clusters.len(), 1);
     assert!(!sp.top_influence_squares.is_empty());
+
+    let geom_insp = inspect_square_geometry(&b, Coord::new(7, 9), Color::Black);
+    assert!(geom_insp.longest_run_if_placed >= 3);
+    let _forks = find_fork_intersections(&b, Color::Black);
+    let free = RuleProfile::from_id(RuleProfileId::Freestyle15);
+    assert!(check_opening_balance_invariants(&b, &free).is_ok());
+
+    let mut gs = GameState::new(free.clone()).unwrap();
+    gs.apply_action(Action::PlaceStone { coord: Coord::new(7, 7) }).unwrap();
+    gs.apply_action(Action::PlaceStone { coord: Coord::new(7, 8) }).unwrap();
+    let exported = export_annotated_sgf(&gs, &SgfExportOptions::default());
+    assert!(exported.sgf_text.contains("SZ[15]"));
+    let fair = summarize_tournament_fairness(&[gs]);
+    assert_eq!(fair.games_analyzed, 1);
+
+    let bin = encode_board_binary(&b, &free);
+    let (dec_b, _) = decode_board_binary(&bin.payload_hex).unwrap();
+    assert_eq!(dec_b.stone_count(), b.stone_count());
+
+    let cands = generate_legal_candidates(&mut b, &free, Color::Black, CandidateGenPolicy::RadiusTwo, 8);
+    assert!(!cands.candidates.is_empty());
+
+    assert!(verify_d4_group_axioms(5));
+    let quad = analyze_quadrant_balance(&b);
+    assert!(!quad.stabilizer_symmetries.is_empty());
+    assert!(builtin_opening_atlas().len() >= 8);
+    assert!(!filter_opening_atlas(None, 7).is_empty());
 }
