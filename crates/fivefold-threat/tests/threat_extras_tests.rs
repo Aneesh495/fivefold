@@ -1,10 +1,12 @@
-use fivefold_core::{Board, Color, Coord, RuleProfile, RuleProfileId};
+use fivefold_core::{Action, Board, Color, Coord, GameState, RuleProfile, RuleProfileId};
 use fivefold_threat::{
-    analyze_defense_cover, audit_proof_certificate_structure, canonicalize_proof_certificate,
+    analyze_defense_cover, audit_proof_certificate_structure, audit_renju_proof_compliance,
+    build_threat_space_graph, canonicalize_proof_certificate, compress_and_narrate_proof,
     compute_conspiracy_bounds, compute_threat_heatmap, evaluate_counterexample_suite,
-    export_proof_dag_dot, render_clustered_proof_dot, run_motif_proof_benchmark, solve_pns,
-    solve_threat_tree, solve_vcf, verify_defensive_candidates_against_vcf, PnsLimits, ProofStatus,
-    ThreatTreeLimits, VcfLimits,
+    explain_tactical_chains, export_proof_dag_dot, inspect_opening_traps,
+    lint_proof_certificate_invariants, render_clustered_proof_dot, run_motif_proof_benchmark, solve_pns, solve_threat_tree,
+    solve_vcf, verify_defensive_candidates_against_vcf, PnsLimits, ProofStatus, ThreatTreeLimits,
+    VcfLimits,
 };
 
 #[test]
@@ -132,4 +134,28 @@ fn motif_benchmark_threat_tree_and_proof_audit_pass() {
 
     let def_suite = verify_defensive_candidates_against_vcf(&mut b, &free, Color::White, 7, 8);
     assert!(!def_suite.entries.is_empty());
+
+    let graph = build_threat_space_graph(&mut b, &free, Color::Black);
+    assert!(graph.dot_source.contains("digraph ThreatSpace"));
+    assert!(!graph.hitting_set_defenses.is_empty());
+
+    let mut gs = GameState::new(RuleProfile::from_id(RuleProfileId::StandardSwap2)).unwrap();
+    gs.apply_action(Action::PlaceStone { coord: Coord::new(7, 7) }).unwrap();
+    gs.apply_action(Action::PlaceStone { coord: Coord::new(7, 8) }).unwrap();
+    gs.apply_action(Action::PlaceStone { coord: Coord::new(8, 8) }).unwrap();
+    let trap = inspect_opening_traps(&gs);
+    assert!(!trap.explanation.is_empty());
+
+    let (comp, narration) = compress_and_narrate_proof(&canon_cert, 4);
+    assert!(comp.dag.nodes.len() <= canon_cert.dag.nodes.len());
+    assert!(!narration.step_by_step_story.is_empty());
+
+    let comp_renju = audit_renju_proof_compliance(&out.certificate);
+    assert!(comp_renju.passed);
+
+    let lint = lint_proof_certificate_invariants(&comp);
+    assert!(lint.clean, "lint issues: {:?}", lint.issues);
+
+    let chain_rep = explain_tactical_chains(&mut b, &free, Color::Black, 8);
+    assert!(chain_rep.markdown_summary.contains("Tactical Threat Chains"));
 }
