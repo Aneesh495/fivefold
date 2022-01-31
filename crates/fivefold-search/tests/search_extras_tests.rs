@@ -1,9 +1,11 @@
 use fivefold_core::{Action, Board, Color, Coord, GameState, RuleProfile, RuleProfileId};
 use fivefold_search::{
     deduplicate_root_moves_by_d4, evaluate_swap_decision, rank_soosyrv_fifth_proposals,
-    run_controlled_search, run_puct_guide, search_threat_quiescence,
-    solve_small_board_cross_checked, BoundedEndgameDb, EvalMode, PuctConfig, SearchLimits,
-    TablebaseVerdict, TimeManagerConfig, TtBoundKind, TtSlotEntry, TwoTierTranspositionTable,
+    resolve_tempo_race, run_controlled_search, run_parallel_root_search, run_puct_guide,
+    run_search_kernel_microbenchmark, search_aspiration_pvs, search_threat_quiescence,
+    solve_small_board_cross_checked, AspirationConfig, BoundedEndgameDb, EvalMode, PuctConfig,
+    SearchLimits, TablebaseVerdict, TimeManagerConfig, TtBoundKind, TtSlotEntry,
+    TwoTierTranspositionTable,
 };
 use fivefold_threat::ProofStatus;
 
@@ -118,4 +120,28 @@ fn quiescence_and_small_board_exact_cross_check() {
     let hit = tt.probe(11, 22, 3).unwrap();
     assert_eq!(hit.score_cp, 99_500);
     assert_eq!(tt.telemetry().hits, 1);
+
+    let par = run_parallel_root_search(
+        &mut b5,
+        &p5,
+        Color::Black,
+        None,
+        4,
+        SearchLimits {
+            max_depth: 3,
+            max_nodes: 2_000,
+            time_limit_ms: 150,
+            candidate_cap: 12,
+        },
+    );
+    assert_eq!(par.best_move, Some(Coord::new(2, 4)));
+
+    let asp = search_aspiration_pvs(&mut b5, &p5, Color::Black, AspirationConfig::default());
+    assert_eq!(asp.best_move, Some(Coord::new(2, 4)));
+
+    let bench = run_search_kernel_microbenchmark();
+    assert_eq!(bench.fixtures_evaluated, 3);
+
+    let race = resolve_tempo_race(&mut b5, &p5, Color::Black);
+    assert!(race.static_bonus_cp >= 35_000);
 }
