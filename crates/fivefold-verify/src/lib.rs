@@ -6,6 +6,7 @@ pub mod oracle_differential;
 pub mod proof_checker;
 pub mod record_corruptor;
 pub mod replay_auditor;
+pub mod replay_corpus_auditor;
 
 pub use bundle_verifier::{
     sha256_bytes, sha256_file, verify_bundle_directory, AcceptanceManifest, ArenaSummary,
@@ -27,3 +28,6 @@ pub use record_corruptor::{
     run_adversarial_corruption_suite, CorruptionProbeResult, CorruptionSuiteReport,
 };
 pub use replay_auditor::{audit_replay_record, ReplayAuditReport};
+pub use replay_corpus_auditor::{
+    audit_builtin_replay_corpus, ReplayCorpusItemResult, ReplayCorpusReport,
+};

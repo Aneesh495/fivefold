@@ -2,7 +2,7 @@ use std::fs;
 use fivefold_arena::{
     build_arena_rollup_report, build_frozen_opening_suite, generate_and_verify_proof_batch,
     run_arena_campaign, run_audit_suite, run_cross_engine_arbiter, run_integrated_demo,
-    write_proof_bundle, ArbiterEngineKind, ArenaConfig,
+    run_swiss_tournament, write_proof_bundle, ArbiterEngineKind, ArenaConfig, SwissCompetitor,
 };
 use fivefold_eval::PolicyValueNet;
 use fivefold_verify::{run_semantic_negative_controls, verify_bundle_directory};
@@ -70,4 +70,30 @@ fn audit_and_arena_smoke_pass() {
         14,
     );
     assert_eq!(arb.total_games, 4);
+
+    let swiss = run_swiss_tournament(
+        fivefold_core::RuleProfileId::Freestyle15,
+        &[
+            SwissCompetitor {
+                competitor_id: "c1".to_string(),
+                display_name: "Classical D2".to_string(),
+                use_learned: false,
+                use_puct: false,
+                depth: 1,
+                max_nodes: 120,
+            },
+            SwissCompetitor {
+                competitor_id: "l1".to_string(),
+                display_name: "Learned D2".to_string(),
+                use_learned: true,
+                use_puct: false,
+                depth: 1,
+                max_nodes: 120,
+            },
+        ],
+        &net,
+        2,
+        12,
+    );
+    assert_eq!(swiss.games_played, 2);
 }
