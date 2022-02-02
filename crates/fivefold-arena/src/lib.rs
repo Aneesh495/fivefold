@@ -8,6 +8,7 @@ pub mod match_pgn;
 pub mod match_report;
 pub mod opening_suite;
 pub mod proof_suite;
+pub mod swiss_tournament;
 
 pub use acceptance::{
     run_full_acceptance_campaign, run_integrated_demo, write_proof_bundle, DemoOutput,
@@ -26,3 +27,6 @@ pub use match_pgn::MatchTranscript;
 pub use match_report::{build_arena_rollup_report, ArenaRollupReport};
 pub use opening_suite::{build_frozen_opening_suite, FrozenOpeningLine, FrozenOpeningSuite};
 pub use proof_suite::generate_and_verify_proof_batch;
+pub use swiss_tournament::{
+    run_swiss_tournament, SwissCompetitor, SwissStandingRow, SwissTournamentReport,
+};

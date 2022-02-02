@@ -172,8 +172,8 @@ pub fn run_adversarial_corruption_suite() -> CorruptionSuiteReport {
     });
 
     // 4. PSQ out-of-bounds coordinate rejection.
-    let bad_psq = "Piskvorky 15x15, 0:0, 0\n99,99,1000\n-1\n";
-    let r4 = parse_psq_with_profile(bad_psq, "corrupt-psq", Some("freestyle"));
+    let bad_psq = "Piskvork 15x15, 0:0, 0\n99,99,1000\n-1\n";
+    let r4 = parse_psq_with_profile("corrupt-psq", bad_psq, Some("freestyle"));
     probes.push(CorruptionProbeResult {
         case_id: "psq-out-of-bounds-coord".to_string(),
         target_subsystem: "parse_psq_with_profile".to_string(),
@@ -183,7 +183,7 @@ pub fn run_adversarial_corruption_suite() -> CorruptionSuiteReport {
 
     // 5. SGF missing rule / unclosed tag rejection.
     let bad_sgf = "(;GM[4]SZ[15];B[hh];W[hg]";
-    let r5 = parse_sgf_with_profile(bad_sgf, "corrupt-sgf", Some("renju-rif"));
+    let r5 = parse_sgf_with_profile("corrupt-sgf", bad_sgf, Some("renju-rif"));
     probes.push(CorruptionProbeResult {
         case_id: "sgf-missing-closing-paren".to_string(),
         target_subsystem: "parse_sgf_with_profile".to_string(),
