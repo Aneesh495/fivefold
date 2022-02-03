@@ -1,0 +1,54 @@
+name: Fivefold CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-and-web:
+    name: Build & Test (Rust + Web)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build web frontend
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Run full workspace unit and integration tests
+        run: cargo test --workspace
+
+      - name: Build release CLI and run doctor + differential verification
+        run: |
+          cargo build --release --bin fivefold-cli
+          ./target/release/fivefold-cli doctor
+          ./target/release/fivefold-cli differential-check --sequences 25 --plies 35
+          ./target/release/fivefold-cli proof-audit --out /tmp/fivefold_ci_audit
