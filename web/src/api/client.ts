@@ -14,6 +14,7 @@ import type {
   HealthResponse,
   LiveBoardCompareResponse,
   MultiPvResponse,
+  OpeningAtlasEntry,
   OpeningBookEntry,
   PracticePuzzle,
   QuickMatchResponse,
@@ -23,9 +24,12 @@ import type {
   RuleCounterexampleCase,
   RuleProfile,
   Seat,
+  ServerTelemetrySnapshot,
   SessionMode,
+  SgfAndTrapsResponse,
   SpatialAndHeatmapResponse,
   SwapAdvisorResponse,
+  SwissTournamentReport,
 } from '../types/api';
 
 export class ApiRequestError extends Error {
@@ -133,6 +137,8 @@ export const fivefoldApi = {
 
   openingBook: () => requestJson<OpeningBookEntry[]>('/api/openings/book'),
 
+  openingAtlas: () => requestJson<OpeningAtlasEntry[]>('/api/openings/atlas'),
+
   multiPv: (id: string) => requestJson<MultiPvResponse>(`/api/games/${id}/multi-pv`),
 
   fromFen: (fen: string, mode?: SessionMode) =>
@@ -174,4 +180,15 @@ export const fivefoldApi = {
 
   spatialHeatmap: (id: string) =>
     requestJson<SpatialAndHeatmapResponse>(`/api/games/${id}/spatial-heatmap`),
+
+  sgfAndTraps: (id: string) =>
+    requestJson<SgfAndTrapsResponse>(`/api/games/${id}/sgf-export`),
+
+  swissTournament: (params?: { profile_slug?: string; rounds?: number }) =>
+    requestJson<SwissTournamentReport>('/api/arena/swiss', {
+      method: 'POST',
+      body: JSON.stringify(params ?? {}),
+    }),
+
+  serverMetrics: () => requestJson<ServerTelemetrySnapshot>('/api/metrics/server'),
 };

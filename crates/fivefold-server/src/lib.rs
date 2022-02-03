@@ -4,6 +4,7 @@ pub mod heatmap_api;
 pub mod live_match_runner;
 pub mod puzzles;
 pub mod routes;
+pub mod session_store;
 pub mod sessions;
 
 use std::net::SocketAddr;

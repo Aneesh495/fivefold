@@ -612,3 +612,63 @@ export interface SpatialAndHeatmapResponse {
   };
   gomocup_suggested_wire: string;
 }
+
+export interface SgfAndTrapsResponse {
+  session_id: string;
+  export: {
+    profile_slug: string;
+    profile_version: string;
+    sgf_text: string;
+    markdown_table: string;
+    total_plies: number;
+    swap_occurred: boolean;
+  };
+  swap_traps: {
+    profile_slug: string;
+    phase_label: string;
+    black_has_forced_vcf: boolean;
+    black_has_forced_vct: boolean;
+    white_has_forced_vcf: boolean;
+    key_trap_move: Coord | null;
+    recommended_swap: SwapDecision;
+    explanation: string;
+  };
+}
+
+export interface SwissTournamentReport {
+  profile_slug: string;
+  rounds: number;
+  games_played: number;
+  standings: Array<{
+    rank: number;
+    competitor_id: string;
+    display_name: string;
+    points_x2: number;
+    wins: number;
+    draws: number;
+    losses: number;
+    buchholz_x2: number;
+    sonneborn_berger_x4: number;
+  }>;
+}
+
+export interface ServerTelemetrySnapshot {
+  active_sessions: number;
+  total_plies_across_sessions: number;
+  finished_sessions: number;
+  session_wdl: SessionWdl;
+  loaded_model_id: string;
+  loaded_model_sha256: string;
+  profiles_registered: number;
+}
+
+export interface OpeningAtlasEntry {
+  atlas_id: string;
+  title: string;
+  protocol: 'free' | 'swap2' | 'soosyrv8';
+  profile_id: string;
+  initial_moves: Coord[];
+  sharp_tactical_index: number;
+  historical_context: string;
+  key_swap_principle: string;
+}

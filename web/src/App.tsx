@@ -1,16 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiRequestError, fivefoldApi } from './api/client';
 import { ArenaStatsPanel } from './components/ArenaStatsPanel';
+import { BoardGeometryPanel } from './components/BoardGeometryPanel';
 import { BoardGrid, type BoardOverlayMarkers } from './components/BoardGrid';
 import { EvaluationTelemetryPanel } from './components/EvaluationTelemetryPanel';
 import { KeyboardHelpModal } from './components/KeyboardHelpModal';
+import { MatchTelemetryCharts } from './components/MatchTelemetryCharts';
 import { MultiPvExplorer } from './components/MultiPvExplorer';
+import { OpeningAtlasPanel } from './components/OpeningAtlasPanel';
 import { OpeningWizard } from './components/OpeningWizard';
 import { PracticePanel } from './components/PracticePanel';
 import { ProfileComparisonPanel } from './components/ProfileComparisonPanel';
 import { RenjuCurriculumPanel } from './components/RenjuCurriculumPanel';
 import { ReplayPanel } from './components/ReplayPanel';
 import { RifCatalogPanel } from './components/RifCatalogPanel';
+import { SgfAnnotationPanel } from './components/SgfAnnotationPanel';
+import { SwissStandingsPanel } from './components/SwissStandingsPanel';
 import { ThreatHeatmapPanel } from './components/ThreatHeatmapPanel';
 import { ThreatProofPanel } from './components/ThreatProofPanel';
 import { TrainingMetricsPanel } from './components/TrainingMetricsPanel';
@@ -29,6 +34,7 @@ import type {
   HealthResponse,
   LiveBoardCompareResponse,
   MultiPvResponse,
+  OpeningAtlasEntry,
   OpeningBookEntry,
   PracticePuzzle,
   QuickMatchResponse,
@@ -38,10 +44,13 @@ import type {
   RuleCounterexampleCase,
   RuleProfile,
   Seat,
+  ServerTelemetrySnapshot,
   SessionMode,
+  SgfAndTrapsResponse,
   SpatialAndHeatmapResponse,
   StoneCellView,
   SwapAdvisorResponse,
+  SwissTournamentReport,
   ThreatInstance,
 } from './types/api';
 
@@ -87,9 +96,15 @@ export const App: React.FC = () => {
   const [auditLog, setAuditLog] = useState<GameAuditLogResponse | null>(null);
   const [loadingAuditLog, setLoadingAuditLog] = useState<boolean>(false);
   const [rifOpenings, setRifOpenings] = useState<RifOpeningEntry[]>([]);
+  const [openingAtlas, setOpeningAtlas] = useState<OpeningAtlasEntry[]>([]);
   const [renjuCurriculum, setRenjuCurriculum] = useState<RenjuCurriculumCase[]>([]);
   const [spatialHeatmap, setSpatialHeatmap] = useState<SpatialAndHeatmapResponse | null>(null);
   const [loadingHeatmap, setLoadingHeatmap] = useState<boolean>(false);
+  const [sgfTraps, setSgfTraps] = useState<SgfAndTrapsResponse | null>(null);
+  const [loadingSgfTraps, setLoadingSgfTraps] = useState<boolean>(false);
+  const [swissReport, setSwissReport] = useState<SwissTournamentReport | null>(null);
+  const [runningSwiss, setRunningSwiss] = useState<boolean>(false);
+  const [serverTelemetry, setServerTelemetry] = useState<ServerTelemetrySnapshot | null>(null);
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [fenError, setFenError] = useState<string | null>(null);
 
@@ -147,7 +162,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     (async () => {
       try {
-        const [h, profs, pzs, smps, cxs, book, rifs, curr] = await Promise.all([
+        const [h, profs, pzs, smps, cxs, book, rifs, curr, atlas] = await Promise.all([
           fivefoldApi.health(),
           fivefoldApi.profiles(),
           fivefoldApi.puzzles(),
@@ -156,6 +171,7 @@ export const App: React.FC = () => {
           fivefoldApi.openingBook(),
           fivefoldApi.rif26Openings(),
           fivefoldApi.renjuCurriculum(),
+          fivefoldApi.openingAtlas(),
         ]);
         setHealth(h);
         setProfiles(profs);
@@ -165,6 +181,7 @@ export const App: React.FC = () => {
         setOpeningBook(book);
         setRifOpenings(rifs);
         setRenjuCurriculum(curr);
+        setOpeningAtlas(atlas);
 
         const savedId = window.sessionStorage.getItem('fivefold_session_id');
         if (savedId) {
@@ -785,6 +802,47 @@ export const App: React.FC = () => {
                   }
                 }}
               />
+              <OpeningAtlasPanel
+                entries={openingAtlas}
+                onLoadEntry={async (entry) => {
+                  setBannerError(null);
+                  const slugMap: Record<string, string> = {
+                    standard_swap2: 'standard-swap2',
+                    renju_rif_soosyrv8: 'renju-rif-soosyrv8',
+                    renju_rif_direct: 'renju-rif',
+                    freestyle: 'freestyle',
+                  };
+                  const slug = slugMap[entry.profile_id] ?? 'standard-swap2';
+                  try {
+                    let cur = await fivefoldApi.createGame({
+                      profile_slug: slug,
+                      mode: 'human_vs_human',
+                      human_seat: 'player_one',
+                      time_budget_ms: timeBudgetMs,
+                      seat1_eval: seat1Eval,
+                      seat2_eval: seat2Eval,
+                    });
+                    for (let i = 0; i < entry.initial_moves.length; i += 1) {
+                      if (i === 3 && cur.phase.phase === 'swap2_first_choice') {
+                        cur = await fivefoldApi.applyAction(cur.session_id, {
+                          type: 'swap_choice',
+                          decision: 'place_two_more',
+                        });
+                      }
+                      cur = await fivefoldApi.applyAction(cur.session_id, {
+                        type: 'place_stone',
+                        coord: entry.initial_moves[i],
+                      });
+                    }
+                    setSelectedProfile(slug);
+                    setSelectedMode('human_vs_human');
+                    setSnapshot(cur);
+                    setActiveTab('play');
+                  } catch (e) {
+                    setBannerError(e instanceof Error ? e.message : String(e));
+                  }
+                }}
+              />
             </>
           )}
 
@@ -926,6 +984,45 @@ export const App: React.FC = () => {
                     .then(setSpatialHeatmap)
                     .catch((e) => setBannerError(e instanceof Error ? e.message : String(e)))
                     .finally(() => setLoadingHeatmap(false));
+                }}
+              />
+              <MatchTelemetryCharts
+                eloRows={quickMatch?.rollup.elo_rows ?? []}
+                calibration={calibration}
+              />
+              <SgfAnnotationPanel
+                data={sgfTraps}
+                loading={loadingSgfTraps}
+                onRefresh={() => {
+                  if (!snapshot) return;
+                  setLoadingSgfTraps(true);
+                  void fivefoldApi
+                    .sgfAndTraps(snapshot.session_id)
+                    .then(setSgfTraps)
+                    .catch((e) => setBannerError(e instanceof Error ? e.message : String(e)))
+                    .finally(() => setLoadingSgfTraps(false));
+                }}
+              />
+              <SwissStandingsPanel
+                report={swissReport}
+                running={runningSwiss}
+                onRunSwiss={(rounds) => {
+                  setRunningSwiss(true);
+                  void fivefoldApi
+                    .swissTournament({ profile_slug: selectedProfile, rounds })
+                    .then(setSwissReport)
+                    .catch((e) => setBannerError(e instanceof Error ? e.message : String(e)))
+                    .finally(() => setRunningSwiss(false));
+                }}
+              />
+              <BoardGeometryPanel
+                serverTelemetry={serverTelemetry}
+                profile={currentProfileObj ?? null}
+                onRefreshTelemetry={() => {
+                  void fivefoldApi
+                    .serverMetrics()
+                    .then(setServerTelemetry)
+                    .catch((e) => setBannerError(e instanceof Error ? e.message : String(e)));
                 }}
               />
             </>

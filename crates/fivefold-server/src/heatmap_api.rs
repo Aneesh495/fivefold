@@ -4,8 +4,9 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use fivefold_core::{
-    analyze_board_spatial, builtin_renju_curriculum, format_gomocup_action_response, Color,
-    GameState, OpeningPhase, RenjuCurriculumCase, RuleProfile, RuleProfileId, Seat,
+    analyze_board_spatial, builtin_opening_atlas, builtin_renju_curriculum, export_annotated_sgf,
+    format_gomocup_action_response, AnnotatedGameExport, Color, GameState, OpeningAtlasEntry,
+    OpeningPhase, RenjuCurriculumCase, RuleProfile, RuleProfileId, Seat, SgfExportOptions,
     SpatialBoardReport, ZOBRIST,
 };
 use fivefold_eval::{evaluate_tactical_v2, TacticalEvalV2Breakdown};
@@ -13,8 +14,9 @@ use fivefold_search::{
     choose_engine_action, run_puct_guide, EngineConfig, EvalMode, PuctConfig, PuctSearchReport,
 };
 use fivefold_threat::{
-    compute_threat_heatmap, verify_defensive_candidates_against_vcf, DefenseSuiteReport,
-    ThreatHeatmapReport,
+    build_threat_space_graph, compute_threat_heatmap, inspect_opening_traps,
+    verify_defensive_candidates_against_vcf, DefenseSuiteReport, OpeningTrapReport,
+    ThreatHeatmapReport, ThreatSpaceGraph,
 };
 
 use crate::dto::{EngineEvalKind, ErrorResponse, GameSnapshot, SessionMode};
@@ -43,11 +45,17 @@ pub struct SpatialAndHeatmapResponse {
     pub puct: PuctSearchReport,
     pub defense_suite: DefenseSuiteReport,
     pub gomocup_suggested_wire: String,
+    pub threat_graph: ThreatSpaceGraph,
 }
 
 /// Returns the built-in official RIF Renju teaching & corner-case fixtures.
 pub async fn get_renju_curriculum() -> Json<Vec<RenjuCurriculumCase>> {
     Json(builtin_renju_curriculum())
+}
+
+/// Returns searchable historical Swap2, Soosyrv-8, and Freestyle opening atlas entries.
+pub async fn get_opening_atlas() -> Json<Vec<OpeningAtlasEntry>> {
+    Json(builtin_opening_atlas())
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -143,6 +151,8 @@ pub async fn get_spatial_and_heatmap(
             7,
             8,
         );
+        let threat_graph =
+            build_threat_space_graph(&mut state_copy.board, &state_copy.profile, to_move);
         let gomocup_suggested_wire = choose_engine_action(
             &mut state_copy,
             EvalMode::ClassicalOnly,
@@ -160,10 +170,52 @@ pub async fn get_spatial_and_heatmap(
             puct,
             defense_suite,
             gomocup_suggested_wire,
+            threat_graph,
         }
     })
     .await
     .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, "heatmap_error", e.to_string()))?;
+
+    Ok(Json(res))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SgfAndTrapsResponse {
+    pub session_id: String,
+    pub export: AnnotatedGameExport,
+    pub swap_traps: OpeningTrapReport,
+}
+
+/// Exports full tournament SGF annotations, Markdown move sheet, and Swap2/Soosyrv trap analysis.
+pub async fn get_sgf_and_traps(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> ApiResult<SgfAndTrapsResponse> {
+    let gs = {
+        let map = state.sessions.read().unwrap();
+        let sess = map.get(&id).ok_or_else(|| {
+            err_resp(StatusCode::NOT_FOUND, "not_found", format!("unknown game '{id}'"))
+        })?;
+        sess.state.clone()
+    };
+
+    let res = tokio::task::spawn_blocking(move || {
+        let export = export_annotated_sgf(
+            &gs,
+            &SgfExportOptions {
+                include_final_ascii: true,
+                ..Default::default()
+            },
+        );
+        let swap_traps = inspect_opening_traps(&gs);
+        SgfAndTrapsResponse {
+            session_id: id,
+            export,
+            swap_traps,
+        }
+    })
+    .await
+    .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, "sgf_export_err", e.to_string()))?;
 
     Ok(Json(res))
 }
