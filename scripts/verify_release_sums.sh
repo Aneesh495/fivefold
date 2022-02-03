@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DIST_DIR="${1:-dist}"
+if [[ ! -d "$DIST_DIR" ]]; then
+  echo "ERROR: directory '$DIST_DIR' not found" >&2
+  exit 1
+fi
+
+SHA_CMD="sha256sum"
+if ! command -v sha256sum >/dev/null 2>&1; then
+  SHA_CMD="shasum -a 256"
+fi
+
+verified=0
+while IFS= read -r -d '' sum_file; do
+  dir="$(dirname "$sum_file")"
+  base="$(basename "$sum_file")"
+  echo "Verifying $sum_file..."
+  (cd "$dir" && $SHA_CMD -c "$base")
+  verified=$((verified + 1))
+done < <(find "$DIST_DIR" -maxdepth 2 -name '*SHA256SUMS.txt' -print0)
+
+if [[ "$verified" -eq 0 ]]; then
+  echo "ERROR: no SHA256SUMS.txt manifests found in '$DIST_DIR'" >&2
+  exit 1
+fi
+
+echo "Verified $verified checksum manifest(s) cleanly."
