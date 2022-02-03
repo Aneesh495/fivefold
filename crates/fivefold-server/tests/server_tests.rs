@@ -227,4 +227,26 @@ async fn server_supports_swap2_renju_explanations_analysis_and_replay() {
     let (s, hm) = json_req(&app, "GET", &format!("/api/games/{tid}/spatial-heatmap"), None).await;
     assert_eq!(s, StatusCode::OK);
     assert!(hm["heatmap"]["hot_squares"].is_array());
+
+    let (s, sgf) = json_req(&app, "GET", &format!("/api/games/{tid}/sgf-export"), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(sgf["export"]["sgf_text"].as_str().unwrap().contains("SZ[15]"));
+
+    let (s, metrics) = json_req(&app, "GET", "/api/metrics/server", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(metrics["active_sessions"].as_u64().unwrap() >= 1);
+
+    let (s, atlas) = json_req(&app, "GET", "/api/openings/atlas", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(atlas.as_array().unwrap().len() >= 8);
+
+    let (s, sw) = json_req(
+        &app,
+        "POST",
+        "/api/arena/swiss",
+        Some(serde_json::json!({ "profile_slug": "freestyle", "rounds": 2 })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(sw["games_played"], 4);
 }

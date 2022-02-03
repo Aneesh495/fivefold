@@ -1,3 +1,6 @@
+mod diagnostics_export;
+mod gomocup_repl;
+
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -122,6 +125,18 @@ enum Command {
         sequences: usize,
         #[arg(long, default_value_t = 40)]
         plies: usize,
+    },
+    /// Run cross-crate invariant diagnostics and export JSON/Markdown readiness reports.
+    Diagnostics {
+        #[arg(long, default_value = "artifacts/diagnostics")]
+        out: PathBuf,
+    },
+    /// Run interactive stdin/stdout Gomocup / Piskvork wire protocol engine loop.
+    Gomocup {
+        #[arg(long, default_value = "freestyle")]
+        profile: String,
+        #[arg(long)]
+        weights: Option<PathBuf>,
     },
     /// Start the Fivefold HTTP API and frontend server.
     Serve {
@@ -462,6 +477,32 @@ async fn run(cli: Cli) -> Result<(), String> {
                 return Err(format!("differential mismatches: {:?}", report.mismatches));
             }
             Ok(())
+        }
+        Command::Diagnostics { out } => {
+            let rep = diagnostics_export::run_full_system_diagnostics(&out)?;
+            println!(
+                "System Diagnostics: all_checks_passed={}, d4={}, renju={}/{}, motifs={}/{}, diff_states={}, corrupt={}/{}, corpus={}/{}",
+                rep.all_checks_passed,
+                rep.d4_axioms_valid,
+                rep.renju_curriculum_passed,
+                rep.renju_curriculum_total,
+                rep.motif_proof_passed,
+                rep.motif_proof_total,
+                rep.differential_states_checked,
+                rep.corruption_probes_rejected,
+                rep.corruption_probes_total,
+                rep.replay_corpus_passed,
+                rep.replay_corpus_total
+            );
+            if !rep.all_checks_passed {
+                return Err("one or more system diagnostics checks failed".to_string());
+            }
+            Ok(())
+        }
+        Command::Gomocup { profile, weights } => {
+            let prof = RuleProfile::from_slug(&profile).map_err(|e| e.to_string())?;
+            let model = load_or_train_model(weights.as_deref());
+            gomocup_repl::run_gomocup_stdio_loop(&prof, &model)
         }
         Command::Serve {
             addr,

@@ -4,11 +4,12 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use fivefold_arena::{
-    build_arena_rollup_report, run_arena_campaign, ArenaConfig, ArenaRollupReport,
+    build_arena_rollup_report, run_arena_campaign, run_swiss_tournament, ArenaConfig,
+    ArenaRollupReport, SwissCompetitor, SwissTournamentReport,
 };
 use fivefold_core::{
     build_threat_matrix, encode_compact_fen, render_ascii_board, Color, Coord, DiffTape,
-    ThreatMatrix, VariationTree,
+    RuleProfileId, ThreatMatrix, VariationTree,
 };
 use fivefold_eval::{
     evaluate_value_calibration, generate_self_play_dataset, run_eval_ablation, EvalAblationReport,
@@ -233,6 +234,68 @@ pub async fn run_game_audit_log(
     })
     .await
     .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, "audit_error", e.to_string()))?;
+
+    Ok(Json(res))
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SwissMatchRequest {
+    pub profile_slug: Option<String>,
+    pub rounds: Option<usize>,
+}
+
+/// Runs a multi-engine Swiss tournament with Buchholz & Sonneborn-Berger tiebreakers.
+pub async fn run_swiss_match_handler(
+    State(state): State<AppState>,
+    Json(req): Json<SwissMatchRequest>,
+) -> ApiResult<SwissTournamentReport> {
+    let profile_id = req
+        .profile_slug
+        .as_deref()
+        .and_then(|s| fivefold_core::RuleProfile::from_slug(s).ok().map(|p| p.id))
+        .unwrap_or(RuleProfileId::Freestyle15);
+    let rounds = req.rounds.unwrap_or(3).clamp(1, 6);
+    let model = state.model.clone();
+
+    let res = tokio::task::spawn_blocking(move || {
+        let competitors = vec![
+            SwissCompetitor {
+                competitor_id: "classical-d2".to_string(),
+                display_name: "Classical Alpha-Beta".to_string(),
+                use_learned: false,
+                use_puct: false,
+                depth: 2,
+                max_nodes: 240,
+            },
+            SwissCompetitor {
+                competitor_id: "learned-d2".to_string(),
+                display_name: "Learned Policy+Value".to_string(),
+                use_learned: true,
+                use_puct: false,
+                depth: 2,
+                max_nodes: 240,
+            },
+            SwissCompetitor {
+                competitor_id: "puct-guide".to_string(),
+                display_name: "PUCT MCTS Guide".to_string(),
+                use_learned: true,
+                use_puct: true,
+                depth: 2,
+                max_nodes: 200,
+            },
+            SwissCompetitor {
+                competitor_id: "classical-d1".to_string(),
+                display_name: "Fast Classical D1".to_string(),
+                use_learned: false,
+                use_puct: false,
+                depth: 1,
+                max_nodes: 120,
+            },
+        ];
+        run_swiss_tournament(profile_id, &competitors, &model, rounds, 24)
+    })
+    .await
+    .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, "swiss_error", e.to_string()))?;
 
     Ok(Json(res))
 }
