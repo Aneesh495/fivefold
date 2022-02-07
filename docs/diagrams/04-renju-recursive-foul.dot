@@ -1,0 +1,29 @@
+digraph RenjuRecursiveFoul {
+  rankdir=TB;
+  node [shape=box, style=filled, fillcolor="#f4efe6", fontname="Helvetica"];
+
+  Entry [label="Black candidate move at coord\n(depth <= 64)"];
+  Exact5 [shape=diamond, fillcolor="#cbe7d1", label="Any axis exact 5?"];
+  LegalWin [shape=doubleoctagon, fillcolor="#cbe7d1", label="LEGAL WIN\n(Win Precedence Override)"];
+  Over [shape=diamond, fillcolor="#f7d4d4", label="Any axis 6+ stones?"];
+  FoulOver [shape=doubleoctagon, fillcolor="#f7d4d4", label="FORBIDDEN: Overline"];
+  FourFour [shape=diamond, fillcolor="#f7d4d4", label="Total fours >= 2?"];
+  Foul44 [shape=doubleoctagon, fillcolor="#f7d4d4", label="FORBIDDEN: Double-Four"];
+  ThreeScan [label="Find apparent OpenThree axes\nTest each promotion q"];
+  CheckSF [shape=diamond, fillcolor="#fef3dd", label="Place q makes true StraightFour\nfor BOTH coord & q\nAND recurse(q) is legal?"];
+  CountReal [shape=diamond, fillcolor="#f7d4d4", label="Real open-three axes >= 2?"];
+  Foul33 [shape=doubleoctagon, fillcolor="#f7d4d4", label="FORBIDDEN: Real Double-Three"];
+  Legal [shape=doubleoctagon, fillcolor="#e6eef7", label="LEGAL (incl. Apparent 3x3)"];
+
+  Entry -> Exact5;
+  Exact5 -> LegalWin [label="Yes"];
+  Exact5 -> Over [label="No"];
+  Over -> FoulOver [label="Yes"];
+  Over -> FourFour [label="No"];
+  FourFour -> Foul44 [label="Yes"];
+  FourFour -> ThreeScan [label="No"];
+  ThreeScan -> CheckSF;
+  CheckSF -> CountReal [label="Real three count"];
+  CountReal -> Foul33 [label=">= 2"];
+  CountReal -> Legal [label="< 2"];
+}

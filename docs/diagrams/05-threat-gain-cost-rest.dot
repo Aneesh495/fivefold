@@ -1,0 +1,21 @@
+digraph ThreatGainCostRest {
+  rankdir=LR;
+  node [shape=box, style=filled, fillcolor="#f4efe6", fontname="Helvetica"];
+
+  Board [label="Board Position\nAttacker Threats"];
+  Classify [label="Classify Moves\nImmediateFive, StraightFour,\nDoubleFour, ClosedFour,\nDoubleThree, OpenThree"];
+  Gain [label="Gain Square g\n(attacker placement)", fillcolor="#dfece2"];
+  Cost [label="Cost Squares C(t)\n(blocking/promotion replies)", fillcolor="#f7d4d4"];
+  Rest [label="Rest Squares R(t)\n(existing friendly stones)", fillcolor="#e6eef7"];
+  Deps [label="Dependency Edges\ng1 in R(t2) -> chain\nC(t1) conflicts"];
+  Lemma [shape=diamond, fillcolor="#fef3dd", label="ForcedReplySet\n+ ReductionLemma\n+ CounterWin Check"];
+
+  Board -> Classify;
+  Classify -> Gain;
+  Classify -> Cost;
+  Classify -> Rest;
+  Gain -> Deps;
+  Rest -> Deps;
+  Cost -> Lemma;
+  Deps -> Lemma;
+}

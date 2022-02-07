@@ -1,0 +1,22 @@
+digraph PvsLayeredOrdering {
+  rankdir=TB;
+  node [shape=box, style=filled, fillcolor="#f4efe6", fontname="Helvetica"];
+  edge [color="#4f483e"];
+
+  root [label="Search Node\n(Board + Profile + Deadline)", fillcolor="#e6eef7"];
+  tt [label="1. Transposition Table Probe\n(Zobrist Hash + Depth + Bounds)"];
+  vcf [label="2. Pre-Search VCF Probe\n(Exact Win Certificate Shortcut)", fillcolor="#dfece2"];
+  candidates [label="3. Radius-6 Candidate Gen\n(Active Envelope + Legal Filter)"];
+  order [label="4. Layered Move Ordering\n(TT Move > Tactical Shapes > Killers > Policy Priors)"];
+  pvs [label="5. Principal Variation Search\n(Full Window First Move, Null-Window Scouts)"];
+  quiesce [label="6. Tactical Quiescence\n(Forced Fours / Broken Fours Resolved)"];
+  eval [label="7. Bounded Terminal or Hybrid Eval\n(Exact Depth / Classical + PolicyValueNet)", fillcolor="#e6eef7"];
+
+  root -> tt;
+  tt -> vcf [label="miss or narrow"];
+  vcf -> candidates [label="no immediate VCF"];
+  candidates -> order;
+  order -> pvs;
+  pvs -> quiesce [label="horizon"];
+  quiesce -> eval;
+}

@@ -1,0 +1,17 @@
+digraph IndependentOracleVerification {
+  rankdir=LR;
+  node [shape=box, style=filled, fillcolor="#f4efe6", fontname="Helvetica"];
+  edge [color="#4f483e"];
+
+  search [label="Search / Proof Generator\n(fivefold-threat, fivefold-search)"];
+  cert [label="ProofCertificate\n(RuleProfile, RootHash, RootPlayer,\nStatus, ProofNode DAG, SHA-256)", fillcolor="#e6eef7"];
+  verifier [label="Independent Verifier\n(fivefold-verify::proof_checker)"];
+  core [label="Authoritative Rule Core\n(fivefold-core: Bitmasks + SlowBoardOracle,\nRIF Renju 3x3/4x4/Overline)"];
+  audit [label="Attested Verdict\n(Verified / Rejected + Reason)", fillcolor="#dfece2"];
+
+  search -> cert [label="emits"];
+  cert -> verifier [label="input"];
+  core -> verifier [label="exact legality &\nterminality oracle"];
+  verifier -> verifier [label="re-hash DAG &\nverify OR/AND closure"];
+  verifier -> audit [label="no search/eval deps"];
+}
