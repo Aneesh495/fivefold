@@ -1,0 +1,23 @@
+digraph Swap2StateMachine {
+  rankdir=LR;
+  node [shape=ellipse, style=filled, fillcolor="#f4efe6", fontname="Helvetica"];
+
+  P1 [label="Swap2Place1\nSeat1 places B1"];
+  P2 [label="Swap2Place2\nSeat1 places W2"];
+  P3 [label="Swap2Place3\nSeat1 places B3"];
+  C1 [shape=diamond, fillcolor="#fef3dd", label="Swap2FirstChoice\nSeat2 chooses"];
+  P4 [label="Swap2Place4\nSeat2 places W4"];
+  P5 [label="Swap2Place5\nSeat2 places B5"];
+  C2 [shape=diamond, fillcolor="#fef3dd", label="Swap2SecondChoice\nSeat1 chooses"];
+  NP [shape=box, fillcolor="#dfece2", label="NormalPlay\nExact-5 Win"];
+  FIN [shape=doubleoctagon, fillcolor="#cbe7d1", label="Finished(Win|Draw)"];
+
+  P1 -> P2 -> P3 -> C1;
+  C1 -> NP [label="TakeBlack (Seat2=B)"];
+  C1 -> NP [label="TakeWhite (Seat2=W)"];
+  C1 -> P4 [label="PlaceTwoMore"];
+  P4 -> P5 -> C2;
+  C2 -> NP [label="TakeBlack (Seat1=B)"];
+  C2 -> NP [label="TakeWhite (Seat1=W)"];
+  NP -> FIN [label="Exact-5 or Full"];
+}

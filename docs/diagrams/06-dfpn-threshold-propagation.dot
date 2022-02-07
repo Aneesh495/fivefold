@@ -1,0 +1,19 @@
+digraph DfpnThresholdPropagation {
+  rankdir=TB;
+  node [shape=box, style=filled, fillcolor="#f4efe6", fontname="Helvetica"];
+
+  Root [label="Root OR Node\n(pn, dn) with bounds (phi, delta)"];
+  OrCheck [shape=diamond, fillcolor="#fef3dd", label="phi >= min_child_pn?\ndelta >= sum_child_dn?"];
+  AndNode [label="Selected Best AND Child\nPasses sub-thresholds:\nphi_child = min(delta, ...)\ndelta_child = min(phi, min2)"];
+  AndCheck [shape=diamond, fillcolor="#e6eef7", label="Legal replies empty?\nTerminal win/loss?"];
+  DAG [label="ProofDag Deduplication\nZobrist -> Node ID"];
+  Cert [shape=doubleoctagon, fillcolor="#cbe7d1", label="ProofCertificate\n+ SHA-256 Digest\nor Unresolved(Budget)"];
+
+  Root -> OrCheck;
+  OrCheck -> AndNode [label="Within bounds"];
+  OrCheck -> Cert [label="Exceeded -> backtrack / unresolved"];
+  AndNode -> AndCheck;
+  AndCheck -> DAG [label="Terminal"];
+  AndCheck -> Root [label="Propagate updated pn/dn"];
+  DAG -> Cert;
+}

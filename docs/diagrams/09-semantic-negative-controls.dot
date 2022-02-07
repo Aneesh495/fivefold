@@ -1,0 +1,31 @@
+digraph SemanticNegativeControls {
+  rankdir=TB;
+  node [shape=box, style=filled, fillcolor="#f4efe6", fontname="Helvetica"];
+  edge [color="#4f483e"];
+
+  bundle [label="Clean Acceptance Bundle\n(manifest.json + ProofCertificates + ArenaSummary + Replays)", fillcolor="#e6eef7"];
+
+  c1 [label="Control 1: Altered Defense Set\nOmit a forced defense edge from an AND node", fillcolor="#fce8e6"];
+  c2 [label="Control 2: False Terminal Claim\nMark non-winning node as TerminalWin", fillcolor="#fce8e6"];
+  c3 [label="Control 3: Wrong Profile Mismatch\nSwap profile_slug to incompatible ruleset", fillcolor="#fce8e6"];
+  c4 [label="Control 4: Broken Replay Transition\nAppend move after terminal win", fillcolor="#fce8e6"];
+  c5 [label="Control 5: Rollup / Denominator Mismatch\nUnderreport games_completed vs per_profile sums", fillcolor="#fce8e6"];
+  c6 [label="Control 6: Missing Entry\nDelete manifested certificate leaving stale manifest", fillcolor="#fce8e6"];
+
+  recompute [label="Recompute Sub-Artifact Manifest SHA-256 Digests\n& Run verify_bundle_directory()"];
+  gate [label="Gate Result: ALL 6 Controls MUST Fail Verification", fillcolor="#dfece2"];
+
+  bundle -> c1;
+  bundle -> c2;
+  bundle -> c3;
+  bundle -> c4;
+  bundle -> c5;
+  bundle -> c6;
+  c1 -> recompute;
+  c2 -> recompute;
+  c3 -> recompute;
+  c4 -> recompute;
+  c5 -> recompute;
+  c6 -> recompute;
+  recompute -> gate;
+}

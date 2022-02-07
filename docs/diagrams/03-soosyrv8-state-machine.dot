@@ -1,0 +1,21 @@
+digraph Soosyrv8StateMachine {
+  rankdir=LR;
+  node [shape=ellipse, style=filled, fillcolor="#f4efe6", fontname="Helvetica"];
+
+  M1 [label="Move1Center\nSeat1 H8"];
+  M2 [label="Move2\nSeat1 3x3 box"];
+  M3 [label="Move3\nSeat1 5x5 box"];
+  S1 [shape=diamond, fillcolor="#fef3dd", label="SoosyrvSwap1\nSeat2 optional swap"];
+  M4 [label="Move4\nWhite anywhere"];
+  S2 [shape=diamond, fillcolor="#fef3dd", label="SoosyrvSwap2\nBlack holder swap"];
+  P5 [shape=box, fillcolor="#e6eef7", label="Propose5\nUp to 8 D4-distinct\nBlack 5th moves"];
+  C5 [shape=diamond, fillcolor="#fef3dd", label="Choose5\nWhite picks 1"];
+  NP [shape=box, fillcolor="#dfece2", label="NormalPlay\nRenju Rules"];
+
+  M1 -> M2 -> M3 -> S1;
+  S1 -> M4 [label="TakeBlack / TakeWhite"];
+  M4 -> S2;
+  S2 -> P5 [label="TakeBlack / TakeWhite"];
+  P5 -> C5 [label="D4 distinct check"];
+  C5 -> NP [label="White moves next"];
+}

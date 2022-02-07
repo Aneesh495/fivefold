@@ -1,0 +1,18 @@
+digraph ReleaseEvidencePipeline {
+  rankdir=LR;
+  node [shape=box, style=filled, fillcolor="#f4efe6", fontname="Helvetica"];
+  edge [color="#4f483e"];
+
+  gates [label="Local & CI Verification\n(cargo test --workspace, Playwright E2E,\nmake acceptance, make verify)", fillcolor="#e6eef7"];
+  evidence [label="Acceptance Artifacts\n(audit_summary, proof_summary, arena_summary,\ntraining_report, verification_report, negative_controls)"];
+  pkg [label="scripts/package_release.sh\n(fivefold-cli + web/dist + README + acceptance JSONs)"];
+  sums [label="SHA-256 Manifest & Verification\n(scripts/verify_release_sums.sh)"];
+  tag [label="Annotated Git Tag v0.1.0\n(Exact Pushed main Commit SHA)"];
+  gh [label="Published GitHub Release\n(Tarballs, Evidence JSONs, Release Notes)", fillcolor="#dfece2"];
+
+  gates -> evidence;
+  evidence -> pkg;
+  pkg -> sums;
+  tag -> gh;
+  sums -> gh;
+}

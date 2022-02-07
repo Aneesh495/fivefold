@@ -22,7 +22,7 @@ fn multi_step_vcf_and_counterwin_guard() {
     // another 4! Put B at (8,8),(9,8),(10,8) -> after (7,8) is placed, col 8 has 4! Wait, that's
     // already DoubleFour! Let's make a genuine 2-step VCF:
     // Move 1: (7,8) forms ClosedFour horizontally with (7,5)(7,6)(7,7), W blocked (7,4), so W MUST play (7,9).
-    // Move 2: (6,8) forms StraightFour vertically with (7,8) + (5,8),(4,8) — open at (3,8) and (8,8)!
+    // Move 2: (6,8) forms StraightFour vertically with (7,8) + (5,8),(4,8), open at (3,8) and (8,8)!
     let (prof, mut board) = setup(
         RuleProfileId::Freestyle15,
         &[

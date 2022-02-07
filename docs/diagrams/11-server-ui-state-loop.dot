@@ -1,0 +1,18 @@
+digraph ServerUiStateLoop {
+  rankdir=LR;
+  node [shape=box, style=filled, fillcolor="#f4efe6", fontname="Helvetica"];
+  edge [color="#4f483e"];
+
+  ui [label="React Workbench SPA\n(BoardSvg, Swap2 Controls, ThreatGraph,\nReplay/Telemetry Tabs)", fillcolor="#e6eef7"];
+  api [label="Axum HTTP API\n(/api/games, /move, /bot-move,\n/analyze, /multi-pv, /sgf-export)"];
+  core [label="Authoritative Engine State\n(GameState, Undo Stack, Zobrist Root)"];
+  search [label="Async Search / Threat Worker\n(CancellationToken, Deadline, Progress)"];
+  sse [label="Server-Sent Events (/stream)\n& Live Snapshot Sync", fillcolor="#dfece2"];
+
+  ui -> api [label="POST move / swap2 / analyze / cancel"];
+  api -> core [label="validate & mutate"];
+  api -> search [label="spawn bounded task"];
+  search -> sse [label="depth, PV, W/D/L, ProofCertificate"];
+  core -> sse [label="canonical board & Swap2 phase"];
+  sse -> ui [label="render authoritative state"];
+}

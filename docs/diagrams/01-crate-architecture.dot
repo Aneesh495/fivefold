@@ -1,0 +1,32 @@
+digraph WorkspaceArchitecture {
+  rankdir=TB;
+  node [shape=box, style=filled, fillcolor="#f4efe6", fontname="Helvetica"];
+  edge [color="#4f483e"];
+
+  cli [label="fivefold-cli\n(doctor, demo, prove-threat,\narena, replay, audit, gomocup, serve)", fillcolor="#dfece2"];
+  server [label="fivefold-server + web/dist\n(Axum REST + React SPA)"];
+  arena [label="fivefold-arena\n(2000+ Games, Swiss, Acceptance)"];
+  verify [label="fivefold-verify\n(Independent Proof & Bundle Verifier,\n6 Negative Controls)"];
+  search [label="fivefold-search\n(PVS Alpha-Beta, PUCT, Endgame DB,\nControlled Search, Parallel Root)"];
+  eval [label="fivefold-eval\n(Classical Eval, PolicyValueNet,\nTD(lambda), Brier Calibration)"];
+  threat [label="fivefold-threat\n(VCF, VCT, df-pn, PNS,\nProofCertificate SHA-256)"];
+  core [label="fivefold-core\n(Board Bitmasks, Radius-6 Cache,\nRIF Renju, Swap2/Soosyrv-8, SlowBoardOracle)", fillcolor="#e6eef7"];
+
+  cli -> server;
+  cli -> arena;
+  cli -> verify;
+  server -> arena;
+  server -> search;
+  server -> verify;
+  arena -> verify;
+  arena -> search;
+  arena -> eval;
+  verify -> threat;
+  verify -> core;
+  search -> threat;
+  search -> eval;
+  search -> core;
+  eval -> threat;
+  eval -> core;
+  threat -> core;
+}
