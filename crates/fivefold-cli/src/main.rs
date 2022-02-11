@@ -108,6 +108,10 @@ enum Command {
         bundle: PathBuf,
         #[arg(long, default_value_t = false)]
         negative_controls: bool,
+        #[arg(long, default_value_t = false)]
+        e2e_verified: bool,
+        #[arg(long, default_value_t = false)]
+        release_verified: bool,
     },
     /// Generate frozen Swap2/Soosyrv/RIF opening catalog and verify D4 distinctness.
     Openings {
@@ -222,7 +226,7 @@ async fn run(cli: Cli) -> Result<(), String> {
                 return Err(format!("verification failed: {:?}", rep.failure_reasons));
             }
             if negative_controls {
-                let nc_dir = bundle.join("_neg_controls_tmp");
+                let nc_dir = std::env::temp_dir().join("fivefold_proof_verify_nc_tmp");
                 let nc = run_semantic_negative_controls(&bundle, &nc_dir, full_gates)?;
                 let nc_json = serde_json::to_vec_pretty(&nc).map_err(|e| e.to_string())?;
                 fs::write(bundle.join("negative_controls_report.json"), nc_json)
@@ -382,6 +386,8 @@ async fn run(cli: Cli) -> Result<(), String> {
         Command::Verify {
             bundle,
             negative_controls,
+            e2e_verified,
+            release_verified,
         } => {
             let rep = verify_bundle_directory(&bundle, true);
             println!(
@@ -393,7 +399,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             }
             let mut nc_opt = None;
             if negative_controls {
-                let nc_dir = bundle.join("_neg_controls_tmp");
+                let nc_dir = std::env::temp_dir().join("fivefold_verify_nc_tmp");
                 let nc = run_semantic_negative_controls(&bundle, &nc_dir, true)?;
                 let nc_json = serde_json::to_vec_pretty(&nc).map_err(|e| e.to_string())?;
                 fs::write(bundle.join("negative_controls_report.json"), nc_json)
@@ -408,7 +414,7 @@ async fn run(cli: Cli) -> Result<(), String> {
                 }
                 nc_opt = Some(nc);
             }
-            let idx = build_evidence_index(&rep, nc_opt.as_ref(), false, false);
+            let idx = build_evidence_index(&rep, nc_opt.as_ref(), e2e_verified, release_verified);
             fs::write(
                 bundle.join("evidence_index.json"),
                 serde_json::to_vec_pretty(&idx).map_err(|e| e.to_string())?,

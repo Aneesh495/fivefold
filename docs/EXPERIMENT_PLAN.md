@@ -19,14 +19,15 @@ This document defines the quantitative gates, fairness controls, ML evaluation d
 
 ## 3. Semantic Negative Control Gate
 
-- **Target**: >= 4 semantic corruptions (6 implemented in `fivefold-verify::negative_controls.rs`) where payload mutations recompute ordinary `manifest.json` SHA-256 digests (`recompute_manifest_hashes`) or test missing manifest entries before independent verification:
-  1. `altered_defense_set`: omits a forced defense edge from a reachable `AndNode`
-  2. `false_terminal_claim`: marks a non-winning node as `TerminalWin`
-  3. `wrong_profile_mismatch`: swaps `profile_slug` to an incompatible ruleset
-  4. `broken_replay_transition`: appends a move after a terminal win
-  5. `rollup_denominator_mismatch`: underreports `games_completed` vs `per_profile` sums
-  6. `missing_entry_corrupt`: removes a manifested proof file while leaving `manifest.json` stale
-- **Pass Criterion**: All 6 semantic corruptions **must fail verification** (`all_passed == true`) for their specific semantic violation rather than passing on re-signed manifest digests.
+- **Target**: >= 4 semantic corruptions (7 implemented in `fivefold-verify::negative_controls.rs`) where payload mutations recompute ordinary `manifest.json` SHA-256 digests (`recompute_manifest_hashes`) or test missing manifest entries before independent verification:
+  1. `nc1_altered_defense_set`: omits a forced defense edge from a reachable `AndNode`
+  2. `nc2_false_terminal_claim`: marks a non-winning node as `TerminalWin`
+  3. `nc3_wrong_opening_profile`: swaps `opening_phase` vs `profile_slug` to an incompatible ruleset
+  4. `nc4_broken_replay_transition`: appends an illegal/terminal-continuation move to a replay
+  5. `nc5_rollup_denominator_tamper`: underreports `games_completed` vs `per_profile` sums
+  6. `nc6_missing_manifest_artifact`: removes a manifested proof file while leaving `manifest.json` stale
+  7. `nc_guessed_value_claim`: marks a `HeuristicCutoff`/`LemmaLeaf` node as `ProvedWin` with recomputed SHA-256
+- **Pass Criterion**: All 7 semantic corruptions **must fail verification** (`all_passed == true`) for their specific semantic violation rather than passing on re-signed manifest digests.
 
 ![Semantic Negative Controls](diagrams/rendered/09-semantic-negative-controls.svg)
 

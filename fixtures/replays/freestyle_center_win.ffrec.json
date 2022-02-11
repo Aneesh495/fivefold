@@ -1,0 +1,23 @@
+{
+  "schema_version": "fivefold-record-v1",
+  "record_id": "fixture-freestyle-center-five",
+  "profile_slug": "freestyle",
+  "profile_version": "fivefold-freestyle-v1.0",
+  "opening_phase": "free",
+  "board_size": 15,
+  "initial_stones": [],
+  "actions": [
+    { "type": "place_stone", "coord": { "row": 7, "col": 7 } },
+    { "type": "place_stone", "coord": { "row": 6, "col": 7 } },
+    { "type": "place_stone", "coord": { "row": 7, "col": 8 } },
+    { "type": "place_stone", "coord": { "row": 6, "col": 8 } },
+    { "type": "place_stone", "coord": { "row": 7, "col": 6 } },
+    { "type": "place_stone", "coord": { "row": 6, "col": 6 } },
+    { "type": "place_stone", "coord": { "row": 7, "col": 9 } },
+    { "type": "place_stone", "coord": { "row": 6, "col": 9 } },
+    { "type": "place_stone", "coord": { "row": 7, "col": 5 } }
+  ],
+  "allow_foul_loss": false,
+  "expected_outcome": null,
+  "source_note": "Fivefold verified freestyle horizontal five fixture"
+}
