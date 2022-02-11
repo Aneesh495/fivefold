@@ -31,11 +31,21 @@ pub struct NegativeControlReport {
 
 fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     fs::create_dir_all(dst).map_err(|e| format!("mkdir {}: {e}", dst.display()))?;
+    let canonical_dst = fs::canonicalize(dst).ok();
     for ent in fs::read_dir(src).map_err(|e| format!("readdir {}: {e}", src.display()))? {
         let ent = ent.map_err(|e| e.to_string())?;
+        let file_name = ent.file_name();
+        if file_name == "_neg_controls_tmp" {
+            continue;
+        }
         let ty = ent.file_type().map_err(|e| e.to_string())?;
         let s = ent.path();
-        let d = dst.join(ent.file_name());
+        if let (Ok(cs), Some(cd)) = (fs::canonicalize(&s), &canonical_dst) {
+            if cd.starts_with(&cs) {
+                continue;
+            }
+        }
+        let d = dst.join(&file_name);
         if ty.is_dir() {
             copy_dir_recursive(&s, &d)?;
         } else {

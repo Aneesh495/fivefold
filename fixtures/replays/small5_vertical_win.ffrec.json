@@ -1,0 +1,23 @@
+{
+  "schema_version": "fivefold-record-v1",
+  "record_id": "fixture-small5-vertical-win",
+  "profile_slug": "5x5-freestyle",
+  "profile_version": "fivefold-small5-v1.0",
+  "opening_phase": "free",
+  "board_size": 5,
+  "initial_stones": [],
+  "actions": [
+    { "type": "place_stone", "coord": { "row": 0, "col": 2 } },
+    { "type": "place_stone", "coord": { "row": 0, "col": 0 } },
+    { "type": "place_stone", "coord": { "row": 1, "col": 2 } },
+    { "type": "place_stone", "coord": { "row": 1, "col": 0 } },
+    { "type": "place_stone", "coord": { "row": 2, "col": 2 } },
+    { "type": "place_stone", "coord": { "row": 2, "col": 0 } },
+    { "type": "place_stone", "coord": { "row": 3, "col": 2 } },
+    { "type": "place_stone", "coord": { "row": 3, "col": 0 } },
+    { "type": "place_stone", "coord": { "row": 4, "col": 2 } }
+  ],
+  "allow_foul_loss": false,
+  "expected_outcome": null,
+  "source_note": "Fivefold verified 5x5 exact-board win fixture"
+}

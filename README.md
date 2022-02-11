@@ -1,23 +1,62 @@
 # Fivefold
 
-Fivefold is a Gomoku and Renju tactical analysis, threat-space proof engine, and interactive web board supporting explicit rule profiles:
+Fivefold is a Gomoku and Renju tactical analysis engine, threat-space proof generator and independent verifier, self-play policy-value evaluator, Gomocup/Piskvork wire-protocol engine, and interactive web workbench with explicit versioned rule profiles.
 
-- **Freestyle (`freestyle`)**: Unrestricted 15x15 (or bounded small boards) where any contiguous line of five or more stones wins.
-- **Standard + Swap2 (`standard-swap2`)**: 15x15 exactly-five win condition (overlines of 6+ do not win) with the full RIF Swap2 opening protocol.
-- **RIF Renju (`renju-rif-2023`, `renju-rif-soosyrv8`)**: 15x15 asymmetric Renju rules with Black overline, double-four, and recursively verified double-three prohibitions, five-in-a-row win precedence, and White overline wins.
-- **Bounded Small Profiles (`5x5-freestyle`, `7x7-freestyle`, `9x9-freestyle`, `9x9-exact5`)**: Exact exhaustive solver targets.
+## Supported Rule Profiles
 
-## Repository Layout
+- **Freestyle (`freestyle`)**: 15x15 board where any contiguous line of five or more stones wins.
+- **Standard + Swap2 (`standard-swap2`)**: 15x15 exactly-five win condition (overlines of 6+ do not win) paired with the full RIF Swap2 opening protocol.
+- **RIF Renju Direct (`renju-rif`)**: 15x15 asymmetric Renju rules with Black overline, double-four (`4-4`), and recursively verified double-three (`3-3`) prohibitions, exact-five win precedence, and White overline wins.
+- **RIF Renju Soosyrv-8 (`renju-rif-soosyrv8`)**: Official RIF Soosyrv-8 opening sequence (stones 1-3, Swap choice, white 4th move, D4-distinct 5th-move proposals, second swap decision).
+- **Bounded Exact Small Boards (`5x5-freestyle`, `7x7-freestyle`, `9x9-freestyle`, `9x9-exact5`)**: Exact endgame and proof targets.
 
-- `crates/fivefold-core`: Profiles, incremental line windows, slow board oracle, RIF Renju legality, Swap2/Soosyrv-8 opening state machine, symmetry proofs, Zobrist hashing, and record parsing.
-- `crates/fivefold-threat`: Allis-style Threat-Space Search, VCF/VCT solvers, df-pn proof-number search with DAG tracking, and proof certificate export.
-- `crates/fivefold-eval`: Handcrafted tactical/shape evaluator and self-play policy/value trainer.
-- `crates/fivefold-search`: Limit-aware PVS/alpha-beta search with layered move ordering and small-board exact solver.
-- `crates/fivefold-verify`: Independent slow-oracle defense coverage and proof DAG verifier.
-- `crates/fivefold-arena`: Scenario auditor, frozen-state verifier, tactical proof runner, and side-swapped match arena.
-- `crates/fivefold-server` & `web/`: Local HTTP API and responsive board frontend.
-- `crates/fivefold-cli`: Unified command-line interface.
+## Quick Start
 
-## Build and Verification Targets
+```bash
+# Build optimized binary and frontend SPA bundle
+make build
+make web-build
 
-See [Makefile](Makefile) and [docs/BUILD_STATUS.md](docs/BUILD_STATUS.md) for current entry points and verification status.
+# Check runtime health and profiles
+./target/release/fivefold-cli doctor
+
+# Run the live interactive browser workbench at http://127.0.0.1:8787
+./target/release/fivefold-cli serve --addr 127.0.0.1:8787 --web-dist web/dist
+
+# Or connect a Piskvork / Gomocup GUI over stdio
+./target/release/fivefold-cli gomocup --profile freestyle
+```
+
+## Verification & Acceptance Targets
+
+```bash
+make test         # Full Rust workspace unit & integration suites
+make demo         # Integrated Swap2 + Renju forbidden check + VCF defense demo
+make replay       # Validate built-in and fixtures/replays records
+make prove-threat # Generate 120 tactical proof certificates
+make proof-verify # Independently verify proof bundle + negative controls
+make bench        # Search & df-pn proof frontier benchmarks
+make acceptance   # 520 scenarios, 5,200 frozen states, 3-seed ML, 120 proofs, 2,000 paired games
+make verify       # Independent oracle bundle verification & 7 semantic negative controls
+make diagrams     # Render docs/diagrams/*.dot to docs/diagrams/rendered/*.svg
+```
+
+Live browser end-to-end verification (Playwright + Chromium):
+```bash
+./target/release/fivefold-cli serve --addr 127.0.0.1:8787 --web-dist web/dist &
+node web/tests/e2e.mjs
+```
+
+## Architecture & Documentation
+
+- [System Architecture](docs/ARCHITECTURE.md)
+- [Domain Specification](docs/DOMAIN_SPEC.md)
+- [Empirical Results Summary](docs/RESULTS_SUMMARY.md)
+- [Experiment & Verification Plan](docs/EXPERIMENT_PLAN.md)
+- [Asset Registry](docs/ASSET_REGISTRY.md)
+- [Failure & Recovery Runbook](docs/FAILURE_RUNBOOK.md)
+- [Clean-Room Reproduction Guide](docs/REPRODUCTION.md)
+- [Build Status](docs/BUILD_STATUS.md)
+- [Architecture Decision Records (`docs/adr/`)](docs/adr/)
+- [Diagrams (`docs/diagrams/`)](docs/diagrams/)
+- [Source-Linked Walkthroughs (`docs/walkthroughs/`)](docs/walkthroughs/)
