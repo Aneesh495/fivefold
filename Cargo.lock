@@ -330,6 +330,7 @@ dependencies = [
  "fivefold-eval",
  "fivefold-threat",
  "rand",
+ "rayon",
  "serde",
  "serde_json",
  "thiserror",
