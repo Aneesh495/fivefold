@@ -51,7 +51,7 @@ verify:
 
 diagrams:
 	@mkdir -p docs/diagrams/rendered
-	@for f in docs/diagrams/*.dot; do \
+	@set -e; for f in docs/diagrams/*.dot; do \
 		base=$$(basename "$$f" .dot); \
 		$(DOT) -Tsvg "$$f" -o "docs/diagrams/rendered/$$base.svg"; \
 	done
