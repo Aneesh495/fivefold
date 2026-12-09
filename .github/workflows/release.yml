@@ -41,7 +41,7 @@ jobs:
           npm run build
 
       - name: Build release binary
-        run: cargo build --release --bin fivefold-cli
+        run: cargo build --locked --release --bin fivefold-cli
 
       - name: Package release archive
         env:

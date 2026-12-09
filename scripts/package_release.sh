@@ -12,7 +12,7 @@ mkdir -p "$STAGE_DIR/web" "$STAGE_DIR/docs" "$DIST_DIR"
 
 if [[ ! -x "$ROOT_DIR/target/release/fivefold-cli" ]]; then
   echo "Building release binary..."
-  (cd "$ROOT_DIR" && cargo build --release --bin fivefold-cli)
+  (cd "$ROOT_DIR" && cargo build --locked --release --bin fivefold-cli)
 fi
 
 if [[ ! -f "$ROOT_DIR/web/dist/index.html" ]]; then
