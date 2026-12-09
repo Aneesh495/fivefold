@@ -44,11 +44,11 @@ jobs:
           npm run build
 
       - name: Run full workspace unit and integration tests
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
 
       - name: Build release CLI and run doctor + differential verification
         run: |
-          cargo build --release --bin fivefold-cli
+          cargo build --locked --release --bin fivefold-cli
           ./target/release/fivefold-cli doctor
           ./target/release/fivefold-cli differential-check --sequences 25 --plies 35
           ./target/release/fivefold-cli proof-audit --out /tmp/fivefold_ci_audit
