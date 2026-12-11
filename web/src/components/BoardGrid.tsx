@@ -70,6 +70,8 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
   disabled = false,
 }) => {
   const boardRef = useRef<HTMLDivElement>(null);
+  const row = Math.max(0, Math.min(cursor.row, boardSize - 1));
+  const col = Math.max(0, Math.min(cursor.col, boardSize - 1));
   const stars = starPointsFor(boardSize);
   const colLabels = Array.from({ length: boardSize }, (_, i) => String.fromCharCode(65 + i));
 
@@ -80,26 +82,28 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
       if (disabled) return;
       let next: Coord | null = null;
       if (e.key === 'ArrowUp') {
-        next = { row: (cursor.row + boardSize - 1) % boardSize, col: cursor.col };
+        next = { row: (row + boardSize - 1) % boardSize, col };
       } else if (e.key === 'ArrowDown') {
-        next = { row: (cursor.row + 1) % boardSize, col: cursor.col };
+        next = { row: (row + 1) % boardSize, col };
       } else if (e.key === 'ArrowLeft') {
-        next = { row: cursor.row, col: (cursor.col + boardSize - 1) % boardSize };
+        next = { row, col: (col + boardSize - 1) % boardSize };
       } else if (e.key === 'ArrowRight') {
-        next = { row: cursor.row, col: (cursor.col + 1) % boardSize };
+        next = { row, col: (col + 1) % boardSize };
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        onCellActivate(cursor);
+        onCellActivate({ row, col });
         return;
       }
       if (next) {
         e.preventDefault();
-        onCursorChange(next);
+        const cell = el.querySelector<HTMLButtonElement>(`[data-coord="${next.row},${next.col}"]`);
+        if (cell) cell.focus();
+        else onCursorChange(next);
       }
     };
     el.addEventListener('keydown', onKeyDown);
     return () => el.removeEventListener('keydown', onKeyDown);
-  }, [boardSize, cursor, disabled, onCellActivate, onCursorChange]);
+  }, [boardSize, col, disabled, onCellActivate, onCursorChange, row]);
 
   const cellMap = new Map<string, StoneCellView>();
   for (const cell of cells) {
@@ -109,7 +113,6 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
   return (
     <div
       ref={boardRef}
-      tabIndex={0}
       role="grid"
       aria-label={`${boardSize} by ${boardSize} Gomoku board`}
       data-testid="board-grid"
@@ -130,6 +133,7 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
           return (
             <div
               key={r}
+              role="row"
               className="board-row"
               style={{ gridTemplateColumns: `28px repeat(${boardSize}, minmax(0, 1fr))` }}
             >
@@ -139,7 +143,7 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
                 const cell = cellMap.get(`${r},${c}`);
                 const color: Color | null = cell?.color ?? null;
                 const isLast = coordEq(lastMove, coord);
-                const isCursor = coordEq(cursor, coord);
+                const isCursor = r === row && c === col;
                 const isWin = coordIn(overlays.winningLine, coord);
                 const isGain = coordIn(overlays.gainSquares, coord);
                 const isCost = coordIn(overlays.costSquares, coord);
@@ -166,6 +170,10 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
                     key={c}
                     type="button"
                     role="gridcell"
+                    tabIndex={isCursor ? 0 : -1}
+                    onFocus={() => {
+                      if (!isCursor) onCursorChange(coord);
+                    }}
                     data-coord={`${r},${c}`}
                     data-alg={alg}
                     aria-label={`${alg}${color ? ` ${color}` : ''}${cell?.forbidden_for_black ? ' forbidden' : ''}`}
