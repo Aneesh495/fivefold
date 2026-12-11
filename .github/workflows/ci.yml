@@ -42,6 +42,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          node --test tests/board-keyboard.test.mjs
 
       - name: Run full workspace unit and integration tests
         run: cargo test --locked --workspace
