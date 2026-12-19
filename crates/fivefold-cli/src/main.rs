@@ -330,6 +330,9 @@ async fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Command::TrainPolicy { games, epochs, out } => {
+            if epochs == 0 {
+                return Err("--epochs must be at least 1".to_string());
+            }
             fs::create_dir_all(&out).map_err(|e| e.to_string())?;
             let (report, best_net) = run_three_seed_training_campaign(games, epochs, 0.015);
             fs::write(
