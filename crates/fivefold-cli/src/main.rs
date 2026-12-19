@@ -272,6 +272,9 @@ async fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Command::Replay { dir, out } => {
+            if !dir.is_dir() {
+                return Err(format!("replay directory not found: {}", dir.display()));
+            }
             fs::create_dir_all(&out).map_err(|e| e.to_string())?;
             let mut records = builtin_sample_records();
             if dir.exists() {
