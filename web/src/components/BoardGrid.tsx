@@ -91,7 +91,8 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
         next = { row, col: (col + 1) % boardSize };
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        onCellActivate({ row, col });
+        // A held key can emit repeats. Do not place or toggle another move.
+        if (!e.repeat) onCellActivate({ row, col });
         return;
       }
       if (next) {
