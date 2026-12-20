@@ -46,9 +46,9 @@ function boardAt(initial) {
   return {
     cells, moves, get focused() { return focused; },
     focus(key) { cells.get(key).focus(); render(); },
-    press(key) {
+    press(key, repeat = false) {
       const event = new Event('keydown', { cancelable: true });
-      Object.assign(event, { key });
+      Object.assign(event, { key, repeat });
       current.dispatchEvent(event);
       render();
       return event.defaultPrevented;
@@ -73,4 +73,17 @@ test('only the current cell is in the tab order; arrows move both focus and acti
   assert.deepEqual(tabbable(), ['4,5']);
   board.press(' ');
   assert.deepEqual(board.moves, ['4,5']);
+});
+
+test('holding an activation key cannot repeatedly toggle a proposed square', () => {
+  for (const key of ['Enter', ' ']) {
+    const board = boardAt({ row: 4, col: 4 });
+    board.focus('4,4');
+    assert.equal(board.press(key), true);
+    assert.equal(board.press(key, true), true);
+    assert.equal(board.press(key, true), true);
+    assert.deepEqual(board.moves, ['4,4']);
+    assert.equal(board.press('ArrowRight', true), true);
+    assert.equal(board.focused, '4,5');
+  }
 });
