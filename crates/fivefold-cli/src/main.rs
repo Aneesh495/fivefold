@@ -153,16 +153,15 @@ enum Command {
     },
 }
 
-fn load_or_train_model(weights: Option<&Path>) -> PolicyValueNet {
-    if let Some(p) = weights {
-        if let Ok(bytes) = fs::read(p) {
-            if let Ok(net) = serde_json::from_slice::<PolicyValueNet>(&bytes) {
-                return net;
-            }
-        }
+fn load_or_train_model(weights: Option<&Path>) -> Result<PolicyValueNet, String> {
+    if let Some(path) = weights {
+        let bytes = fs::read(path)
+            .map_err(|error| format!("could not read weights {}: {error}", path.display()))?;
+        return serde_json::from_slice(&bytes)
+            .map_err(|error| format!("could not parse weights {}: {error}", path.display()));
     }
     let (_, net) = run_three_seed_training_campaign(18, 5, 0.015);
-    net
+    Ok(net)
 }
 
 #[tokio::main]
@@ -243,8 +242,8 @@ async fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Command::Arena { games, out, weights } => {
+            let model = load_or_train_model(weights.as_deref())?;
             fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-            let model = load_or_train_model(weights.as_deref());
             let t0 = Instant::now();
             let summary = run_arena_campaign(
                 &model,
@@ -358,7 +357,7 @@ async fn run(cli: Cli) -> Result<(), String> {
         }
         Command::Bench { out } => {
             fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-            let model = load_or_train_model(None);
+            let model = load_or_train_model(None)?;
             let report = run_benchmark_suite(&model);
             fs::write(
                 out.join("bench_summary.json"),
@@ -513,7 +512,7 @@ async fn run(cli: Cli) -> Result<(), String> {
         }
         Command::Gomocup { profile, weights } => {
             let prof = RuleProfile::from_slug(&profile).map_err(|e| e.to_string())?;
-            let model = load_or_train_model(weights.as_deref());
+            let model = load_or_train_model(weights.as_deref())?;
             gomocup_repl::run_gomocup_stdio_loop(&prof, &model)
         }
         Command::Serve {
@@ -522,7 +521,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             weights,
         } => {
             let sock: SocketAddr = addr.parse().map_err(|e| format!("invalid addr '{addr}': {e}"))?;
-            let model = load_or_train_model(weights.as_deref());
+            let model = load_or_train_model(weights.as_deref())?;
             let dist = if web_dist.exists() {
                 Some(web_dist)
             } else {
