@@ -43,6 +43,7 @@ jobs:
           npm ci
           npm run build
           node --test tests/board-keyboard.test.mjs
+          node --experimental-strip-types --test tests/api-client.test.mjs
 
       - name: Run full workspace unit and integration tests
         run: cargo test --locked --workspace

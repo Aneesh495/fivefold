@@ -52,7 +52,15 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     },
   });
   const text = await resp.text();
-  const data = text ? JSON.parse(text) : null;
+  let data;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch (error) {
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}: ${text}`);
+    }
+    throw error;
+  }
   if (!resp.ok) {
     if (data && typeof data === 'object' && 'error' in data) {
       throw new ApiRequestError(data as ApiErrorPayload);
