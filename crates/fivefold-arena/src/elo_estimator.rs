@@ -80,3 +80,141 @@ fn elo_row(
         elo_95ci_halfwidth: ((elo_hi - elo_lo).abs() / 2.0),
     }
 }
+
+
+/// Comparison of two separately collected arena campaigns. This is a
+/// composition diagnostic, not an Elo estimate or a significance test.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProfileMixComparison {
+    pub shared_profiles: usize,
+    pub pooled_score_a: f64,
+    pub pooled_score_b: f64,
+    pub equal_profile_score_a: f64,
+    pub equal_profile_score_b: f64,
+    pub unanimous_strict_direction: Option<i8>,
+    pub pooled_direction: i8,
+    pub composition_reversal: bool,
+}
+
+type ProfileKey = (String, String);
+type ScoreCounts = (u128, u128);
+
+fn profile_counts(summary: &ArenaSummary) -> Option<std::collections::BTreeMap<ProfileKey, ScoreCounts>> {
+    let mut profiles = std::collections::BTreeMap::new();
+    let mut completed = 0usize;
+    for row in &summary.per_profile {
+        let total = row.learned_wins.checked_add(row.classical_wins)?.checked_add(row.draws)?;
+        if row.games == 0 || total != row.games || row.profile_slug.is_empty() || row.profile_version.is_empty() {
+            return None;
+        }
+        completed = completed.checked_add(row.games)?;
+        let points = (row.learned_wins as u128) * 2 + row.draws as u128;
+        let denominator = (row.games as u128) * 2;
+        if profiles.insert((row.profile_slug.clone(), row.profile_version.clone()), (points, denominator)).is_some() {
+            return None;
+        }
+    }
+    if profiles.is_empty() || completed != summary.games_completed || completed > summary.games_attempted {
+        return None;
+    }
+    Some(profiles)
+}
+
+fn compare_score(a: ScoreCounts, b: ScoreCounts) -> Option<i8> {
+    use std::cmp::Ordering;
+    let left = a.0.checked_mul(b.1)?;
+    let right = b.0.checked_mul(a.1)?;
+    Some(match left.cmp(&right) {
+        Ordering::Less => -1,
+        Ordering::Equal => 0,
+        Ordering::Greater => 1,
+    })
+}
+
+/// Equal-profile standardization across complete shared profile versions.
+/// A draw contributes exactly half a point using doubled integer counts.
+/// Missing support, malformed completion counts or unrepresentable exact
+/// cross-products return None rather than silently extrapolating.
+pub fn compare_arena_profile_mix(
+    a: &ArenaSummary,
+    b: &ArenaSummary,
+) -> Option<ProfileMixComparison> {
+    let a = profile_counts(a)?;
+    let b = profile_counts(b)?;
+    if a.keys().ne(b.keys()) {
+        return None;
+    }
+    let (mut ap, mut an, mut bp, mut bn) = (0u128, 0u128, 0u128, 0u128);
+    let (mut sum_a, mut sum_b) = (0.0, 0.0);
+    let mut direction = None;
+    let mut unanimous = true;
+    for (key, &aa) in &a {
+        let bb = *b.get(key)?;
+        let sign = compare_score(aa, bb)?;
+        if sign == 0 || direction.is_some_and(|d| d != sign) {
+            unanimous = false;
+        }
+        direction = Some(sign);
+        ap = ap.checked_add(aa.0)?;
+        an = an.checked_add(aa.1)?;
+        bp = bp.checked_add(bb.0)?;
+        bn = bn.checked_add(bb.1)?;
+        sum_a += aa.0 as f64 / aa.1 as f64;
+        sum_b += bb.0 as f64 / bb.1 as f64;
+    }
+    let pooled = compare_score((ap, an), (bp, bn))?;
+    let strict = if unanimous { direction } else { None };
+    Some(ProfileMixComparison {
+        shared_profiles: a.len(),
+        pooled_score_a: ap as f64 / an as f64,
+        pooled_score_b: bp as f64 / bn as f64,
+        equal_profile_score_a: sum_a / a.len() as f64,
+        equal_profile_score_b: sum_b / a.len() as f64,
+        unanimous_strict_direction: strict,
+        pooled_direction: pooled,
+        composition_reversal: strict.is_some_and(|d| pooled == -d),
+    })
+}
+
+#[cfg(test)]
+mod composition_tests {
+    use super::*;
+    use fivefold_verify::ProfileArenaStats;
+
+    fn row(slug: &str, wins: usize, draws: usize, games: usize) -> ProfileArenaStats {
+        ProfileArenaStats {
+            profile_slug: slug.into(), profile_version: "v1".into(), games,
+            player_one_wins: 0, player_two_wins: 0, black_wins: 0, white_wins: 0,
+            draws, classical_wins: games - wins - draws, learned_wins: wins,
+            timeouts: 0, avg_plies: 0.0,
+        }
+    }
+
+    fn summary(rows: Vec<ProfileArenaStats>) -> ArenaSummary {
+        let games = rows.iter().map(|r| r.games).sum();
+        ArenaSummary { games_attempted: games, games_completed: games, illegal_moves_observed: 0,
+            timeouts_observed: 0, per_profile: rows, failures: vec![] }
+    }
+
+    #[test]
+    fn uneven_profile_mix_can_reverse_every_within_profile_game_score() {
+        // A has a lower score in both profiles (.1 < .2, .7 < .8)
+        // but it plays far more games in the profile with high scores.
+        let a = summary(vec![row("low", 0, 2, 10), row("high", 60, 6, 90)]);
+        let b = summary(vec![row("low", 18, 0, 90), row("high", 8, 0, 10)]);
+        let result = compare_arena_profile_mix(&a, &b).unwrap();
+        assert_eq!(result.unanimous_strict_direction, Some(-1));
+        assert_eq!(result.pooled_direction, 1);
+        assert!(result.composition_reversal);
+        assert!((result.equal_profile_score_a - 0.4).abs() < 1e-14);
+        assert!((result.equal_profile_score_b - 0.5).abs() < 1e-14);
+        let reversed = summary(vec![row("high", 8, 0, 10), row("low", 18, 0, 90)]);
+        assert_eq!(result, compare_arena_profile_mix(&a, &reversed).unwrap());
+        let balanced = summary(vec![row("low", 2, 0, 10), row("high", 72, 0, 90)]);
+        assert!(!compare_arena_profile_mix(&a, &balanced).unwrap().composition_reversal);
+        assert!(compare_arena_profile_mix(&a, &summary(vec![row("low", 2, 0, 10)])).is_none());
+        let mut invalid = b;
+        invalid.per_profile[0].profile_version = "v2".into();
+        assert!(compare_arena_profile_mix(&a, &invalid).is_none());
+    }
+}
