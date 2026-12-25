@@ -53,3 +53,20 @@ impl MatchClock {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allocation_never_exceeds_remaining_time_including_expired_clock() {
+        let mut clock = MatchClock::new(100, 0, 50);
+        for remaining in 0..=100 {
+            clock.seat1_remaining_ms = remaining;
+            assert!(clock.allocate_move_budget_ms(Seat::PlayerOne) <= remaining);
+        }
+        assert_eq!(clock.allocate_move_budget_ms(Seat::PlayerTwo), 25);
+        assert!(clock.record_move_time(Seat::PlayerOne, 101));
+        assert_eq!(clock.allocate_move_budget_ms(Seat::PlayerOne), 0);
+    }
+}
