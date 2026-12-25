@@ -33,7 +33,7 @@ impl MatchClock {
             Seat::PlayerOne => self.seat1_remaining_ms,
             Seat::PlayerTwo => self.seat2_remaining_ms,
         };
-        (rem / 20).max(25).min(self.per_move_cap_ms).min(rem.max(1))
+        (rem / 20).max(25).min(self.per_move_cap_ms).min(rem)
     }
 
     /// Charges elapsed wall milliseconds to `seat`, applying Fischer increment and recording
@@ -51,5 +51,22 @@ impl MatchClock {
             *rem = (*rem - elapsed_ms).saturating_add(self.increment_ms);
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allocation_never_exceeds_remaining_time_including_expired_clock() {
+        let mut clock = MatchClock::new(100, 0, 50);
+        for remaining in 0..=100 {
+            clock.seat1_remaining_ms = remaining;
+            assert!(clock.allocate_move_budget_ms(Seat::PlayerOne) <= remaining);
+        }
+        assert_eq!(clock.allocate_move_budget_ms(Seat::PlayerTwo), 25);
+        assert!(clock.record_move_time(Seat::PlayerOne, 101));
+        assert_eq!(clock.allocate_move_budget_ms(Seat::PlayerOne), 0);
     }
 }
