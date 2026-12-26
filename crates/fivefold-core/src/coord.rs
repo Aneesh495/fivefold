@@ -205,9 +205,9 @@ impl Coord {
     /// Steps by `(dr * step, dc * step)` within `board_size`.
     #[inline]
     pub fn step(self, dr: i16, dc: i16, step: i16, board_size: u8) -> Option<Self> {
-        let nr = i16::from(self.row) + dr * step;
-        let nc = i16::from(self.col) + dc * step;
-        let limit = i16::from(board_size);
+        let nr = i32::from(self.row) + i32::from(dr) * i32::from(step);
+        let nc = i32::from(self.col) + i32::from(dc) * i32::from(step);
+        let limit = i32::from(board_size);
         if nr >= 0 && nc >= 0 && nr < limit && nc < limit {
             Some(Self {
                 row: nr as u8,
@@ -340,6 +340,33 @@ impl Symmetry {
             Self::FlipV => "flip_v",
             Self::FlipDiagMain => "flip_diag_main",
             Self::FlipDiagAnti => "flip_diag_anti",
+        }
+    }
+}
+
+#[cfg(test)]
+mod displacement_tests {
+    use super::Coord;
+
+    #[test]
+    fn signed_displacements_agree_with_wide_integer_coordinates() {
+        let deltas = [i16::MIN, -256, -15, -1, 0, 1, 15, 256, i16::MAX];
+        let steps = [i16::MIN, -256, -1, 0, 1, 256, i16::MAX];
+        for start in [Coord::new(0, 0), Coord::new(7, 7), Coord::new(14, 14)] {
+            for dr in deltas {
+                for dc in deltas {
+                    for step in steps {
+                        let row = i64::from(start.row) + i64::from(dr) * i64::from(step);
+                        let col = i64::from(start.col) + i64::from(dc) * i64::from(step);
+                        let expected = if (0..15).contains(&row) && (0..15).contains(&col) {
+                            Some(Coord::new(row as u8, col as u8))
+                        } else {
+                            None
+                        };
+                        assert_eq!(start.step(dr, dc, step, 15), expected);
+                    }
+                }
+            }
         }
     }
 }
