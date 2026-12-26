@@ -47,13 +47,15 @@ impl MoveDelta {
                 self.ply
             )));
         }
-        board.place_stone(self.coord, self.color)?;
-        if board_hash64(board, profile_id) != self.z_after {
+        let mut candidate = board.clone();
+        candidate.place_stone(self.coord, self.color)?;
+        if board_hash64(&candidate, profile_id) != self.z_after {
             return Err(CoreError::InconsistentPosition(format!(
                 "delta forward post-zobrist mismatch at ply {}",
                 self.ply
             )));
         }
+        *board = candidate;
         Ok(())
     }
 
@@ -66,19 +68,21 @@ impl MoveDelta {
                 self.ply, self.z_after, cur_h
             )));
         }
-        let removed = board.remove_stone(self.coord)?;
+        let mut candidate = board.clone();
+        let removed = candidate.remove_stone(self.coord)?;
         if removed != self.color {
             return Err(CoreError::InconsistentPosition(format!(
                 "removed unexpected stone {:?} at ply {}",
                 removed, self.ply
             )));
         }
-        if board_hash64(board, profile_id) != self.z_before {
+        if board_hash64(&candidate, profile_id) != self.z_before {
             return Err(CoreError::InconsistentPosition(format!(
                 "delta backward restored zobrist mismatch at ply {}",
                 self.ply
             )));
         }
+        *board = candidate;
         Ok(())
     }
 }
