@@ -203,3 +203,25 @@ fn renju_curriculum_gomocup_and_spatial_metrics_pass() {
     assert!(builtin_opening_atlas().len() >= 8);
     assert!(!filter_opening_atlas(None, 7).is_empty());
 }
+
+#[test]
+fn tournament_result_rates_exclude_active_transcripts() {
+    let profile = RuleProfile::from_id(RuleProfileId::Freestyle15);
+    let mut winner = GameState::new(profile.clone()).unwrap();
+    for i in 0..5 {
+        winner.apply_action(Action::PlaceStone { coord: Coord::new(7, 3 + i) }).unwrap();
+        if i < 4 {
+            winner.apply_action(Action::PlaceStone { coord: Coord::new(1, 3 + i) }).unwrap();
+        }
+    }
+    let active = GameState::new(profile).unwrap();
+    let result = summarize_tournament_fairness(&[winner, active.clone()]);
+    assert_eq!(result.games_analyzed, 2);
+    assert_eq!(result.black_wins, 1);
+    assert_eq!(result.black_win_rate, 1.0);
+    assert_eq!(result.seat1_win_rate, 1.0);
+    assert_eq!(result.mean_plies, 4.5);
+    let none = summarize_tournament_fairness(&[active]);
+    assert_eq!(none.black_win_rate, 0.0);
+    assert_eq!(none.seat1_win_rate, 0.0);
+}
