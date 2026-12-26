@@ -225,3 +225,26 @@ fn tournament_result_rates_exclude_active_transcripts() {
     assert_eq!(none.black_win_rate, 0.0);
     assert_eq!(none.seat1_win_rate, 0.0);
 }
+
+
+#[test]
+fn failed_move_delta_leaves_fictional_board_unchanged() {
+    let profile=RuleProfile::from_id(RuleProfileId::Freestyle15);
+    let moves=vec![(Coord::new(7,7),Color::Black)];
+    let tape=DiffTape::from_moves(&profile,&moves,2).unwrap();
+    let delta=tape.deltas[0].clone();
+    let mut board=Board::for_profile(&profile).unwrap();
+    let before=board.clone();
+    let mut wrong=delta.clone();
+    wrong.z_after ^= 1;
+    assert!(wrong.apply_forward(&mut board,profile.id).is_err());
+    assert_eq!(board,before);
+    delta.apply_forward(&mut board,profile.id).unwrap();
+    let after=board.clone();
+    let mut wrong=delta.clone();
+    wrong.z_before ^= 1;
+    assert!(wrong.apply_backward(&mut board,profile.id).is_err());
+    assert_eq!(board,after);
+    delta.apply_backward(&mut board,profile.id).unwrap();
+    assert_eq!(board,before);
+}
