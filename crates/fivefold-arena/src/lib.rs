@@ -22,7 +22,7 @@ pub use benchmarks::{
 pub use cross_engine_arbiter::{
     run_cross_engine_arbiter, ArbiterEngineKind, ArbiterGameRecord, ArbiterMatchSummary,
 };
-pub use elo_estimator::{compare_arena_profile_mix, compute_elo_from_arena, EloComparisonReport, ProfileMixComparison};
+pub use elo_estimator::{arena_score_bounds, compare_arena_profile_mix, compute_elo_from_arena, ArenaScoreBounds, EloComparisonReport, ProfileMixComparison};
 pub use match_pgn::MatchTranscript;
 pub use match_report::{build_arena_rollup_report, ArenaRollupReport};
 pub use opening_suite::{build_frozen_opening_suite, FrozenOpeningLine, FrozenOpeningSuite};
