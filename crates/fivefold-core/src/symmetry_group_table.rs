@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 use crate::board::Board;
 use crate::coord::{Cell, Color, Coord, Symmetry};
@@ -129,4 +130,46 @@ pub fn transform_stones_list(board: &Board, sym: Symmetry) -> Vec<(Coord, Color)
     }
     out.sort_by_key(|&(c, col)| (c.row, c.col, col as u8));
     out
+}
+
+/// Diagnostic certificate for caller-supplied candidate squares under the
+/// stabilizer of both the colored board and the candidate set. This does
+/// not generate legal moves, establish opening legality, or prune search.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CandidateOrbitReport {
+    pub stabilizer: Vec<Symmetry>,
+    pub fixed_counts: Vec<usize>,
+    pub orbits: Vec<Vec<Coord>>,
+}
+
+/// Returns no report for duplicate, occupied or out-of-bounds candidates.
+/// Each orbit is sorted and represented by its lowest coordinate.
+pub fn describe_candidate_orbits(board: &Board, candidates: &[Coord]) -> Option<CandidateOrbitReport> {
+    let n = board.size();
+    let mut available = BTreeSet::new();
+    for &coord in candidates {
+        if coord.row >= n || coord.col >= n || !board.get(coord).is_empty() || !available.insert(coord) {
+            return None;
+        }
+    }
+    let stabilizer: Vec<_> = find_board_stabilizers(board)
+        .into_iter()
+        .filter(|&sym| available.iter().all(|&coord| available.contains(&sym.apply(coord, n))))
+        .collect();
+    let fixed_counts = stabilizer.iter()
+        .map(|&sym| available.iter().filter(|&&coord| sym.apply(coord, n) == coord).count())
+        .collect::<Vec<_>>();
+    let mut unseen = available;
+    let mut orbits = Vec::new();
+    while let Some(&first) = unseen.iter().next() {
+        let orbit: BTreeSet<_> = stabilizer.iter().map(|&sym| sym.apply(first, n)).collect();
+        for &coord in &orbit {
+            unseen.remove(&coord);
+        }
+        orbits.push(orbit.into_iter().collect::<Vec<_>>());
+    }
+    // The identity is present and the two stabilizer conditions define a
+    // subgroup. Burnside's fixed-point sum supplies a second count witness.
+    debug_assert_eq!(fixed_counts.iter().sum::<usize>(), stabilizer.len() * orbits.len());
+    Some(CandidateOrbitReport { stabilizer, fixed_counts, orbits })
 }

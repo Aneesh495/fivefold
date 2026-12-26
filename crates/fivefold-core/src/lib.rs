@@ -99,8 +99,8 @@ pub use sgf_exporter::{
 };
 pub use symmetry::{canonicalize_state, prove_symmetry_for_state, transform_board_proven, SymmetryProof};
 pub use symmetry_group_table::{
-    analyze_quadrant_balance, compose_symmetries, find_board_stabilizers, transform_stones_list,
-    verify_d4_group_axioms, QuadrantBalanceReport,
+    analyze_quadrant_balance, compose_symmetries, describe_candidate_orbits, find_board_stabilizers, transform_stones_list,
+    verify_d4_group_axioms, CandidateOrbitReport, QuadrantBalanceReport,
 };
 pub use threat_matrix::{
     build_threat_matrix, pattern_histogram, AxisThreatCell, CellThreatProfile, ThreatMatrix,
