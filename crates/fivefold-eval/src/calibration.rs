@@ -76,3 +76,105 @@ pub fn evaluate_value_calibration(
         bins,
     }
 }
+
+/** Decomposition of a finite value-score study. Draws may be coded as 1/2,
+ * so uncertainty is the empirical outcome variance, not necessarily ȳ(1-ȳ).
+ * The within-bin correction is not an approximation or an absolute error. */
+#[derive(Debug, Clone, PartialEq)]
+pub struct BinnedBrierComponents {
+    pub score: f64,
+    pub reliability: f64,
+    pub resolution: f64,
+    pub uncertainty: f64,
+    pub within_bin_variance: f64,
+    pub within_bin_covariance: f64,
+}
+
+impl BinnedBrierComponents {
+    pub fn reconstructed_score(&self) -> f64 {
+        self.reliability - self.resolution + self.uncertainty
+            + self.within_bin_variance - 2.0 * self.within_bin_covariance
+    }
+}
+
+/// Offline diagnostic for fictional board value estimates and outcomes.
+/// Returns None for empty, invalid, or mismatched inputs. This does not modify
+/// a learned model or choose a move. Bin edges are half-open, with 1 in the last.
+pub fn binned_brier_components(
+    forecasts: &[f64], outcomes: &[f64], bins: usize,
+) -> Option<BinnedBrierComponents> {
+    if forecasts.is_empty() || forecasts.len() != outcomes.len() || bins < 2
+        || forecasts.iter().chain(outcomes).any(|v| !(0.0..=1.0).contains(v))
+    {
+        return None;
+    }
+    // Occupied bins only: a large requested resolution must not allocate a
+    // vector of empty bins.
+    let n = forecasts.len() as f64;
+    let average = outcomes.iter().sum::<f64>() / n;
+    let key = |p: f64| ((p * bins as f64).floor() as usize).min(bins - 1);
+    let mut groups = std::collections::BTreeMap::<usize, Vec<(f64, f64)>>::new();
+    for (&p, &y) in forecasts.iter().zip(outcomes) {
+        groups.entry(key(p)).or_default().push((p, y));
+    }
+    let mut result = BinnedBrierComponents {
+        score: forecasts.iter().zip(outcomes).map(|(p,y)| (p-y).powi(2)).sum::<f64>() / n,
+        reliability: 0.0, resolution: 0.0,
+        uncertainty: outcomes.iter().map(|y| (y-average).powi(2)).sum::<f64>() / n,
+        within_bin_variance: 0.0, within_bin_covariance: 0.0,
+    };
+    for group in groups.values() {
+        let k = group.len() as f64;
+        let pbar = group.iter().map(|r| r.0).sum::<f64>() / k;
+        let ybar = group.iter().map(|r| r.1).sum::<f64>() / k;
+        result.reliability += k/n*(pbar-ybar).powi(2);
+        result.resolution += k/n*(ybar-average).powi(2);
+        for &(p,y) in group {
+            result.within_bin_variance += (p-pbar).powi(2)/n;
+            result.within_bin_covariance += (p-pbar)*(y-ybar)/n;
+        }
+    }
+    Some(result)
+}
+
+#[cfg(test)]
+mod brier_decomposition_tests {
+    use super::*;
+    #[test]
+    fn coarse_bins_have_signed_correction_and_draws_use_variance() {
+        let forecasts = [0.0, 0.0, 0.0, 0.25];
+        for (labels, correction) in [
+            ([0.0,0.0,0.0,0.0],3.0/256.0),
+            ([0.0,0.0,0.0,1.0],-21.0/256.0),
+            ([0.5,0.0,1.0,0.5],3.0/256.0),
+        ] {
+            let r=binned_brier_components(&forecasts,&labels,2).unwrap();
+            assert!((r.score-r.reconstructed_score()).abs()<1e-14);
+            if labels[0] != 0.5 {
+                assert!((r.within_bin_variance - 2.0*r.within_bin_covariance-correction).abs()<1e-14);
+            } else {
+                assert_eq!(r.uncertainty,0.125);
+            }
+        }
+        assert!(binned_brier_components(&[f64::NAN],&[0.0],2).is_none());
+        assert!(binned_brier_components(&[0.1],&[],2).is_none());
+        assert!(binned_brier_components(&[],&[],2).is_none());
+    }
+    #[test]
+    fn exhaustive_synthetic_binary_histories_match_independent_direct_score() {
+        for code in 0..10_000usize {
+            let mut digits=code;
+            let mut p=[0.0;4];
+            let mut y=[0.0;4];
+            let mut integer_sum=0usize;
+            for i in 0..4 {
+                let v=digits%10; digits/=10;
+                p[i]=(v/2) as f64/4.0;
+                y[i]=(v%2) as f64;
+                integer_sum+=((v/2) as isize-4*(v%2) as isize).pow(2) as usize;
+            }
+            let r=binned_brier_components(&p,&y,2).unwrap();
+            assert!((r.reconstructed_score()-integer_sum as f64/64.0).abs()<1e-14);
+        }
+    }
+}
