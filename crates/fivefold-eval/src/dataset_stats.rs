@@ -31,25 +31,54 @@ pub struct DatasetDiagnosticsReport {
     pub move_feature_stats: Vec<FeatureDistributionStat>,
 }
 
+// Center each stream at its first represented feature value. Its absolute
+// mean is reconstructed only for display; squared deviations never subtract
+// two large raw moments. Values originate as f32, so finite differences fit f64.
+#[derive(Clone, Default)]
+struct Centered {
+    n: usize,
+    anchor: f64,
+    mean: f64,
+    m2: f64,
+}
+
+impl Centered {
+    fn push(&mut self, x: f64) {
+        if self.n == 0 {
+            self.anchor = x;
+        }
+        self.n += 1;
+        let residual = x - self.anchor;
+        let delta = residual - self.mean;
+        self.mean += delta / self.n as f64;
+        self.m2 += delta * (residual - self.mean);
+    }
+
+    fn mean(&self) -> f64 {
+        self.anchor + self.mean
+    }
+
+    fn variance(&self) -> f64 {
+        (self.m2 / self.n.max(1) as f64).max(0.0)
+    }
+}
+
 /// Computes distribution metrics, dead-feature detection, and target balance statistics across
 /// `samples`.
 pub fn diagnose_training_samples(samples: &[TrainingSample]) -> DatasetDiagnosticsReport {
     let sample_count = samples.len();
     let mut game_ids = std::collections::HashSet::new();
-    let mut val_sum = 0.0f64;
-    let mut val_sq_sum = 0.0f64;
+    let mut target = Centered::default();
     let mut pos_cnt = 0usize;
     let mut neg_cnt = 0usize;
     let mut cand_total = 0usize;
 
-    let mut b_sum = vec![0.0f64; BOARD_FEATURE_DIM];
-    let mut b_sq = vec![0.0f64; BOARD_FEATURE_DIM];
+    let mut board = vec![Centered::default(); BOARD_FEATURE_DIM];
     let mut b_min = vec![f64::INFINITY; BOARD_FEATURE_DIM];
     let mut b_max = vec![f64::NEG_INFINITY; BOARD_FEATURE_DIM];
     let mut b_nz = vec![0usize; BOARD_FEATURE_DIM];
 
-    let mut m_sum = vec![0.0f64; MOVE_FEATURE_DIM];
-    let mut m_sq = vec![0.0f64; MOVE_FEATURE_DIM];
+    let mut moves = vec![Centered::default(); MOVE_FEATURE_DIM];
     let mut m_min = vec![f64::INFINITY; MOVE_FEATURE_DIM];
     let mut m_max = vec![f64::NEG_INFINITY; MOVE_FEATURE_DIM];
     let mut m_nz = vec![0usize; MOVE_FEATURE_DIM];
@@ -58,8 +87,7 @@ pub fn diagnose_training_samples(samples: &[TrainingSample]) -> DatasetDiagnosti
     for s in samples {
         game_ids.insert(s.game_id);
         let z = f64::from(s.value_target);
-        val_sum += z;
-        val_sq_sum += z * z;
+        target.push(z);
         if z > 0.2 {
             pos_cnt += 1;
         } else if z < -0.2 {
@@ -69,8 +97,7 @@ pub fn diagnose_training_samples(samples: &[TrainingSample]) -> DatasetDiagnosti
 
         for i in 0..BOARD_FEATURE_DIM {
             let v = f64::from(s.board_features[i]);
-            b_sum[i] += v;
-            b_sq[i] += v * v;
+            board[i].push(v);
             b_min[i] = b_min[i].min(v);
             b_max[i] = b_max[i].max(v);
             if v.abs() > 1e-9 {
@@ -82,8 +109,7 @@ pub fn diagnose_training_samples(samples: &[TrainingSample]) -> DatasetDiagnosti
             total_move_rows += 1;
             for i in 0..MOVE_FEATURE_DIM {
                 let v = f64::from(row[i]);
-                m_sum[i] += v;
-                m_sq[i] += v * v;
+                moves[i].push(v);
                 m_min[i] = m_min[i].min(v);
                 m_max[i] = m_max[i].max(v);
                 if v.abs() > 1e-9 {
@@ -94,14 +120,14 @@ pub fn diagnose_training_samples(samples: &[TrainingSample]) -> DatasetDiagnosti
     }
 
     let n_s = sample_count.max(1) as f64;
-    let mean_val = val_sum / n_s;
-    let val_var = ((val_sq_sum / n_s) - mean_val * mean_val).max(0.0);
+    let mean_val = target.mean();
+    let val_var = target.variance();
 
     let mut board_feature_stats = Vec::with_capacity(BOARD_FEATURE_DIM);
     let mut dead_board_features = Vec::new();
     for i in 0..BOARD_FEATURE_DIM {
-        let mean = b_sum[i] / n_s;
-        let var = ((b_sq[i] / n_s) - mean * mean).max(0.0);
+        let mean = board[i].mean();
+        let var = board[i].variance();
         let std_dev = var.sqrt();
         if std_dev < 1e-7 {
             dead_board_features.push(i);
@@ -120,8 +146,8 @@ pub fn diagnose_training_samples(samples: &[TrainingSample]) -> DatasetDiagnosti
     let mut move_feature_stats = Vec::with_capacity(MOVE_FEATURE_DIM);
     let mut dead_move_features = Vec::new();
     for i in 0..MOVE_FEATURE_DIM {
-        let mean = m_sum[i] / n_m;
-        let var = ((m_sq[i] / n_m) - mean * mean).max(0.0);
+        let mean = moves[i].mean();
+        let var = moves[i].variance();
         let std_dev = var.sqrt();
         if std_dev < 1e-7 {
             dead_move_features.push(i);
@@ -148,5 +174,41 @@ pub fn diagnose_training_samples(samples: &[TrainingSample]) -> DatasetDiagnosti
         dead_move_features,
         board_feature_stats,
         move_feature_stats,
+    }
+}
+
+#[cfg(test)]
+mod offset_feature_tests {
+    use super::*;
+
+    #[test]
+    fn synthetic_game_features_keep_small_representable_variation() {
+        let base = 2_f32.powi(25);
+        let samples: Vec<_> = (0..256)
+            .map(|i| {
+                let value = base + if i % 128 == 0 { 4.0 } else { 0.0 };
+                TrainingSample {
+                    game_id: i,
+                    board_features: [value; BOARD_FEATURE_DIM],
+                    candidate_features: vec![[value; MOVE_FEATURE_DIM]],
+                    candidate_classical_scores: vec![0],
+                    chosen_index: 0,
+                    classical_best_index: 0,
+                    value_target: 0.0,
+                    classical_eval_norm: 0.0,
+                }
+            })
+            .collect();
+        // Exact population variance of two 4's and 254 zeros in shifted coordinates.
+        let expected = (16.0_f64 * 127.0 / (128.0 * 128.0)).sqrt();
+        let report = diagnose_training_samples(&samples);
+        assert!((report.board_feature_stats[0].std_dev - expected).abs() < 1e-12);
+        assert!((report.move_feature_stats[0].std_dev - expected).abs() < 1e-12);
+        assert!(report.dead_board_features.is_empty());
+        assert!(report.dead_move_features.is_empty());
+        assert_eq!(report.target_std_dev, 0.0);
+        let empty = diagnose_training_samples(&[]);
+        assert_eq!(empty.target_std_dev, 0.0);
+        assert_eq!(empty.board_feature_stats[0].std_dev, 0.0);
     }
 }
