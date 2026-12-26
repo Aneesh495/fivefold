@@ -218,3 +218,83 @@ mod composition_tests {
         assert!(compare_arena_profile_mix(&a, &invalid).is_none());
     }
 }
+
+
+/// Exact attainable score interval for a planned campaign. All values are
+/// doubled points; dividing each endpoint by denominator gives the score
+/// rate. A genuine draw earns one point; an unverified outcome is unknown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArenaScoreBounds {
+    pub lower_points: u128,
+    pub upper_points: u128,
+    pub denominator: u128,
+    pub confirmed_games: usize,
+    pub unknown_games: usize,
+}
+
+/// Only pass independently confirmed terminal draws. Legacy ArenaSummary
+/// draw counts also include unfinished games, so using those as confirmed
+/// draws without verification would be invalid. No Elo or confidence claim.
+pub fn arena_score_bounds(summary: &ArenaSummary, confirmed_draws: usize) -> Option<ArenaScoreBounds> {
+    if summary.games_attempted == 0 || summary.illegal_moves_observed > summary.games_attempted {
+        return None;
+    }
+    let (mut wins, mut losses, mut draws, mut completed) = (0usize, 0usize, 0usize, 0usize);
+    let mut seen = std::collections::BTreeSet::new();
+    for row in &summary.per_profile {
+        if row.profile_slug.is_empty() || row.profile_version.is_empty()
+            || !seen.insert((&row.profile_slug, &row.profile_version))
+            || row.learned_wins.checked_add(row.classical_wins)?.checked_add(row.draws)? != row.games
+        {
+            return None;
+        }
+        wins = wins.checked_add(row.learned_wins)?;
+        losses = losses.checked_add(row.classical_wins)?;
+        draws = draws.checked_add(row.draws)?;
+        completed = completed.checked_add(row.games)?;
+    }
+    if completed != summary.games_completed || completed > summary.games_attempted || confirmed_draws > draws {
+        return None;
+    }
+    let known = wins.checked_add(losses)?.checked_add(confirmed_draws)?;
+    let unknown = summary.games_attempted.checked_sub(known)?;
+    if summary.illegal_moves_observed > unknown {
+        return None;
+    }
+    let lower_points = (wins as u128).checked_mul(2)?.checked_add(confirmed_draws as u128)?;
+    Some(ArenaScoreBounds {
+        lower_points,
+        upper_points: lower_points.checked_add((unknown as u128).checked_mul(2)?)?,
+        denominator: (summary.games_attempted as u128).checked_mul(2)?,
+        confirmed_games: known,
+        unknown_games: unknown,
+    })
+}
+
+#[cfg(test)]
+mod score_bounds_tests {
+    use super::*;
+    use fivefold_verify::ProfileArenaStats;
+
+    #[test]
+    fn unverified_draws_and_absent_records_are_not_forced_half_points() {
+        let row = ProfileArenaStats {
+            profile_slug: "freestyle".into(), profile_version: "v1".into(), games: 4,
+            player_one_wins: 0, player_two_wins: 0, black_wins: 0, white_wins: 0,
+            draws: 2, classical_wins: 1, learned_wins: 1, timeouts: 0, avg_plies: 0.0,
+        };
+        let mut s = ArenaSummary { games_attempted: 5, games_completed: 4,
+            illegal_moves_observed: 0, timeouts_observed: 0, per_profile: vec![row], failures: vec![] };
+        let r = arena_score_bounds(&s, 1).unwrap();
+        let outcomes: Vec<u128> = (0..=2).flat_map(|x| (0..=2).map(move |y| 3+x+y)).collect();
+        assert_eq!(r.lower_points, *outcomes.iter().min().unwrap());
+        assert_eq!(r.upper_points, *outcomes.iter().max().unwrap());
+        assert_eq!((r.denominator, r.confirmed_games, r.unknown_games), (10, 3, 2));
+        assert!(arena_score_bounds(&s, 3).is_none());
+        s.games_attempted = 4;
+        let full = arena_score_bounds(&s, 2).unwrap();
+        assert_eq!((full.lower_points,full.upper_points,full.denominator), (4,4,8));
+        s.games_completed = 3;
+        assert!(arena_score_bounds(&s, 2).is_none());
+    }
+}
