@@ -173,3 +173,108 @@ pub fn describe_candidate_orbits(board: &Board, candidates: &[Coord]) -> Option<
     debug_assert_eq!(fixed_counts.iter().sum::<usize>(), stabilizer.len() * orbits.len());
     Some(CandidateOrbitReport { stabilizer, fixed_counts, orbits })
 }
+
+/// Exact D4 count for hypothetical colored square patterns with fixed
+/// black and white inventories. Empty cells are the third label. These
+/// patterns need not be reachable or legal game positions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ColoredInventoryOrbitCount {
+    pub effective_group_order: usize,
+    pub fixed_counts: Vec<u128>,
+    pub orbit_count: u128,
+}
+
+/// Each permutation cycle has one color. A two-dimensional generating
+/// function counts fixed patterns with precisely the requested inventories.
+/// Burnside gives the exact orbit count without enumerating 3^cells.
+pub fn count_colored_inventory_orbits(
+    size: u8,
+    black: usize,
+    white: usize,
+) -> Option<ColoredInventoryOrbitCount> {
+    if !(1..=7).contains(&size) { return None; }
+    let cells = size as usize * size as usize;
+    if black > cells || white > cells-black { return None; }
+    let perms: BTreeSet<Vec<usize>> = Symmetry::ALL.iter().map(|sym| {
+        (0..cells).map(|i| {
+            let p = sym.apply(Coord::from_index(i,size),size);
+            p.row as usize * size as usize + p.col as usize
+        }).collect()
+    }).collect();
+    let group = perms.len();
+    let mut fixed = Vec::new();
+    for perm in perms {
+        let mut seen = vec![false; cells];
+        let mut dp = vec![vec![0_u128; white+1]; black+1];
+        dp[0][0] = 1;
+        for i in 0..cells {
+            if seen[i] { continue; }
+            let mut j = i;
+            let mut weight = 0;
+            while !seen[j] {
+                seen[j] = true;
+                weight += 1;
+                j = perm[j];
+            }
+            let mut next = dp.clone(); // cycle empty
+            for b in 0..=black {
+                for w in 0..=white {
+                    if b+weight <= black {
+                        next[b+weight][w] += dp[b][w];
+                    }
+                    if w+weight <= white {
+                        next[b][w+weight] += dp[b][w];
+                    }
+                }
+            }
+            dp = next;
+        }
+        fixed.push(dp[black][white]);
+    }
+    let sum: u128 = fixed.iter().sum();
+    if sum % group as u128 != 0 { return None; }
+    Some(ColoredInventoryOrbitCount {
+        effective_group_order: group, fixed_counts: fixed, orbit_count: sum/group as u128,
+    })
+}
+
+#[cfg(test)]
+mod inventory_orbit_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn colored_inventory_counts_match_direct_pattern_oracle() {
+        for n in 1..=3_u8 {
+            let cells = n as usize*n as usize;
+            let mut classes: BTreeMap<(usize,usize), BTreeSet<Vec<u8>>> = BTreeMap::new();
+            for raw in 0..3_usize.pow(cells as u32) {
+                let mut value = raw;
+                let colors: Vec<_> = (0..cells).map(|_| { let c = (value%3) as u8; value/=3; c }).collect();
+                let b = colors.iter().filter(|&&x| x == 1).count();
+                let w = colors.iter().filter(|&&x| x == 2).count();
+                let transformed = |turns: usize, reflect: bool| {
+                    let mut out = vec![0_u8; cells];
+                    for (i,&color) in colors.iter().enumerate() {
+                        let (mut r,mut c) = (i/n as usize,i%n as usize);
+                        if reflect { c = n as usize-1-c; }
+                        for _ in 0..turns { (r,c) = (c,n as usize-1-r); }
+                        out[r*n as usize+c] = color;
+                    }
+                    out
+                };
+                let key = (0..4).flat_map(|t| [transformed(t,false),transformed(t,true)]).min().unwrap();
+                classes.entry((b,w)).or_default().insert(key);
+            }
+            for ((b,w), keys) in classes {
+                let count = count_colored_inventory_orbits(n,b,w).unwrap();
+                assert_eq!(count.orbit_count, keys.len() as u128);
+                assert_eq!(count.effective_group_order, if n == 1 {1} else {8});
+            }
+        }
+        assert_eq!(count_colored_inventory_orbits(7,10,11).unwrap().orbit_count,
+                   count_colored_inventory_orbits(7,11,10).unwrap().orbit_count);
+        assert!(count_colored_inventory_orbits(0,0,0).is_none());
+        assert!(count_colored_inventory_orbits(2,3,2).is_none());
+    }
+}
