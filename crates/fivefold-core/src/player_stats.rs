@@ -65,6 +65,9 @@ pub fn summarize_tournament_fairness(games: &[GameState]) -> TournamentFairnessS
     }
 
     let n = games.len().max(1) as f64;
+    // An active transcript has no result. Include it in transcript-length
+    // and opening counts, but do not count it as a loss for either seat.
+    let completed = (black_wins + white_wins + draws).max(1) as f64;
     TournamentFairnessStats {
         games_analyzed: games.len(),
         black_wins,
@@ -76,7 +79,7 @@ pub fn summarize_tournament_fairness(games: &[GameState]) -> TournamentFairnessS
         extend_two_count,
         keep_black_count,
         mean_plies: (total_plies as f64) / n,
-        black_win_rate: (black_wins as f64 + 0.5 * draws as f64) / n,
-        seat1_win_rate: (seat1_wins as f64 + 0.5 * draws as f64) / n,
+        black_win_rate: (black_wins as f64 + 0.5 * draws as f64) / completed,
+        seat1_win_rate: (seat1_wins as f64 + 0.5 * draws as f64) / completed,
     }
 }
