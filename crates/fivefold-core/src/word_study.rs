@@ -1065,3 +1065,196 @@ mod binary_run_cap_tests {
         assert!(binary_run_cap_count(1,1,61,1).is_err());
     }
 }
+
+
+// Exact bounded rectangular partitions, represented only as nonincreasing
+// integer row widths. No board, game state, or operational input.
+struct DurfeeCounter {
+    rows: usize,
+    side: usize,
+    memo: std::collections::BTreeMap<(usize, usize, usize), u64>,
+}
+
+impl DurfeeCounter {
+    fn new(rows: usize, columns: usize, side: usize, area: usize) -> Result<Self, WordStudyError> {
+        if rows > 16 || columns > 16 || side > rows.min(columns) || area > rows * columns {
+            return Err(WordStudyError::Domain);
+        }
+        Ok(Self {
+            rows,
+            side,
+            memo: std::collections::BTreeMap::new(),
+        })
+    }
+
+    fn allowed(&self, remaining: usize, width: usize) -> bool {
+        let index = self.rows - remaining + 1;
+        (width >= index) == (index <= self.side)
+    }
+
+    fn mass(&mut self, remaining: usize, maximum: usize, area: usize) -> u64 {
+        let key = (remaining, maximum, area);
+        if let Some(&mass) = self.memo.get(&key) {
+            return mass;
+        }
+        let mass = if remaining == 0 {
+            u64::from(area == 0)
+        } else {
+            let mut total = 0;
+            for width in 0..=maximum.min(area) {
+                if self.allowed(remaining, width) {
+                    total += self.mass(remaining - 1, width, area - width);
+                }
+            }
+            total
+        };
+        // A rectangle through 16 by 16 has at most C(32,16) partitions.
+        self.memo.insert(key, mass);
+        mass
+    }
+}
+
+/// Exact class size for fixed rectangle, largest square and area.
+pub fn durfee_partition_count(
+    rows: usize,
+    columns: usize,
+    side: usize,
+    area: usize,
+) -> Result<u64, WordStudyError> {
+    Ok(DurfeeCounter::new(rows, columns, side, area)?.mass(rows, columns, area))
+}
+
+/// Lexicographic ordinal among nonincreasing row sequences, conditioned on
+/// the specified area and largest square. Zero-padding of rows is explicit.
+pub fn durfee_partition_rank(
+    widths: &[u8],
+    columns: usize,
+    side: usize,
+    mut area: usize,
+) -> Result<Option<u64>, WordStudyError> {
+    let rows = widths.len();
+    let mut counter = DurfeeCounter::new(rows, columns, side, area)?;
+    let mut maximum = columns;
+    let mut rank = 0;
+    for (i, &symbol) in widths.iter().enumerate() {
+        let width = usize::from(symbol);
+        let remaining = rows - i;
+        if width > maximum || width > area || !counter.allowed(remaining, width) {
+            return Ok(None);
+        }
+        for smaller in 0..width {
+            if counter.allowed(remaining, smaller) {
+                rank += counter.mass(remaining - 1, smaller, area - smaller);
+            }
+        }
+        area -= width;
+        maximum = width;
+    }
+    Ok((area == 0).then_some(rank))
+}
+
+/// Invert a conditioned ordinal using exact completion block masses.
+pub fn durfee_partition_unrank(
+    rows: usize,
+    columns: usize,
+    side: usize,
+    mut area: usize,
+    mut rank: u64,
+) -> Result<Option<Vec<u8>>, WordStudyError> {
+    let mut counter = DurfeeCounter::new(rows, columns, side, area)?;
+    if rank >= counter.mass(rows, columns, area) {
+        return Ok(None);
+    }
+    let mut maximum = columns;
+    let mut widths = Vec::with_capacity(rows);
+    for remaining in (1..=rows).rev() {
+        let mut chosen = None;
+        for width in 0..=maximum.min(area) {
+            if !counter.allowed(remaining, width) {
+                continue;
+            }
+            let mass = counter.mass(remaining - 1, width, area - width);
+            if rank < mass {
+                chosen = Some(width);
+                break;
+            }
+            rank -= mass;
+        }
+        let Some(width) = chosen else {
+            return Ok(None);
+        };
+        widths.push(width as u8);
+        maximum = width;
+        area -= width;
+    }
+    Ok((area == 0 && rank == 0).then_some(widths))
+}
+
+#[cfg(test)]
+mod durfee_partition_ordinal_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn literal(
+        rows: usize,
+        maximum: u8,
+        next: &mut Vec<u8>,
+        groups: &mut BTreeMap<(usize, usize), Vec<Vec<u8>>>,
+    ) {
+        if next.len() == rows {
+            let side = next.iter().enumerate().filter(|(i, x)| usize::from(**x) > *i).count();
+            let area = next.iter().map(|&x| usize::from(x)).sum();
+            groups.entry((side, area)).or_default().push(next.clone());
+            return;
+        }
+        for width in 0..=maximum {
+            next.push(width);
+            literal(rows, width, next, groups);
+            next.pop();
+        }
+    }
+
+    #[test]
+    fn exact_durfee_ordinals_match_3431_literal_partitions() {
+        let (mut words, mut classes) = (0, 0);
+        for rows in 0..=6 {
+            for columns in 0..=6 {
+                let mut groups = BTreeMap::new();
+                literal(rows, columns as u8, &mut Vec::new(), &mut groups);
+                for ((side, area), group) in groups {
+                    assert_eq!(
+                        durfee_partition_count(rows, columns, side, area),
+                        Ok(group.len() as u64)
+                    );
+                    for (rank, widths) in group.iter().enumerate() {
+                        assert_eq!(
+                            durfee_partition_rank(widths, columns, side, area),
+                            Ok(Some(rank as u64))
+                        );
+                        assert_eq!(
+                            durfee_partition_unrank(rows, columns, side, area, rank as u64),
+                            Ok(Some(widths.clone()))
+                        );
+                        words += 1;
+                    }
+                    assert_eq!(
+                        durfee_partition_unrank(rows, columns, side, area, group.len() as u64),
+                        Ok(None)
+                    );
+                    classes += 1;
+                }
+            }
+        }
+        assert_eq!((words, classes), (3431, 756));
+        let mass = durfee_partition_count(16, 16, 8, 128).unwrap();
+        assert_eq!(mass, 4_836_452);
+        for rank in [0, 1, mass / 2, mass - 2, mass - 1] {
+            let word = durfee_partition_unrank(16, 16, 8, 128, rank).unwrap().unwrap();
+            assert_eq!(durfee_partition_rank(&word, 16, 8, 128), Ok(Some(rank)));
+        }
+        assert_eq!(durfee_partition_rank(&[1, 2], 2, 1, 3), Ok(None));
+        assert_eq!(durfee_partition_rank(&[2, 1], 2, 2, 3), Ok(None));
+        assert_eq!(durfee_partition_count(0, 3, 0, 0), Ok(1));
+        assert!(durfee_partition_count(17, 1, 1, 1).is_err());
+    }
+}
