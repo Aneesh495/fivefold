@@ -24,3 +24,18 @@ binary repeated-symbol control checks the independent Fibonacci recurrence.
 
 Further scoped milestones: conditional rank/unrank; detached transition and
 count witnesses; isolated offline interface and reproducible acceptance.
+
+## Exact conditioned ordinal indexing
+
+A completion table indexes remaining length, prefix state and remaining
+distinguished-symbol count. At each prefix, the total mass of all smaller
+allowed symbol branches is the exact rank increment; unranking subtracts
+those whole branch masses until the unique branch containing the requested
+rank is found. This makes rank/unrank inverse without enumerating the
+potentially enormous accepted family. Out-of-range ordinals and rejected
+words return no value; invalid bounds return a domain error.
+
+The permanent tests literally enumerate and sort four binary/ternary word
+families through length six, compare every conditioned ordinal and reject
+the first nonexistent rank. A length-60 free family tests rank zero, one,
+middle and final ordinals using counts larger than u64, with exact inverse.

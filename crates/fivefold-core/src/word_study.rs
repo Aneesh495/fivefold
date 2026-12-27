@@ -115,6 +115,112 @@ impl WordAutomaton {
         }
         Ok(result)
     }
+    /// A completion table indexed by remaining length, state, and remaining
+    /// distinguished-symbol count. Every cell is bounded by 4^60.
+    fn suffix_counts(
+        &self,
+        length: usize,
+        distinguished: u8,
+        occurrences: usize,
+    ) -> Result<Vec<Vec<Vec<u128>>>, WordStudyError> {
+        if length > 60 || distinguished >= self.alphabet || occurrences > length {
+            return Err(WordStudyError::Domain);
+        }
+        let mut table = vec![vec![vec![0_u128; occurrences + 1]; self.state_count()]; length + 1];
+        for row in &mut table[0] {
+            row[0] = 1;
+        }
+        for remaining in 1..=length {
+            let (earlier, later) = table.split_at_mut(remaining);
+            let prior = &earlier[remaining - 1];
+            for (state, row) in later[0].iter_mut().enumerate() {
+                for (symbol, edge) in self.transitions[state].iter().enumerate() {
+                    if let Some(next) = edge {
+                        let increment = usize::from(symbol == distinguished as usize);
+                        for count in increment..=occurrences.min(remaining) {
+                            row[count] += prior[*next][count - increment];
+                        }
+                    }
+                }
+            }
+        }
+        Ok(table)
+    }
+
+    /// Zero-based lexicographic rank within an exact length and occurrence
+    /// class. Rejected words or a wrong occurrence count return no rank.
+    pub fn rank_word(
+        &self,
+        word: &[u8],
+        distinguished: u8,
+        occurrences: usize,
+    ) -> Result<Option<u128>, WordStudyError> {
+        let table = self.suffix_counts(word.len(), distinguished, occurrences)?;
+        if !self.accepts(word)
+            || word.iter().filter(|&&symbol| symbol == distinguished).count() != occurrences
+        {
+            return Ok(None);
+        }
+        let mut state = 0;
+        let mut count = occurrences;
+        let mut rank = 0;
+        for (position, &actual) in word.iter().enumerate() {
+            let remaining = word.len() - position - 1;
+            for symbol in 0..actual {
+                let increment = usize::from(symbol == distinguished);
+                if count >= increment {
+                    if let Some(next) = self.transitions[state][symbol as usize] {
+                        rank += table[remaining][next][count - increment];
+                    }
+                }
+            }
+            // Acceptance above proves the edge exists and the count fits.
+            state = self.transitions[state][actual as usize].unwrap();
+            count -= usize::from(actual == distinguished);
+        }
+        Ok(Some(rank))
+    }
+
+    /// Inverse lexicographic rank by subtracting complete branch masses.
+    /// Ranks outside the exact class return no word rather than a partial one.
+    pub fn unrank_word(
+        &self,
+        length: usize,
+        distinguished: u8,
+        occurrences: usize,
+        mut rank: u128,
+    ) -> Result<Option<Vec<u8>>, WordStudyError> {
+        let table = self.suffix_counts(length, distinguished, occurrences)?;
+        if rank >= table[length][0][occurrences] {
+            return Ok(None);
+        }
+        let mut state = 0;
+        let mut count = occurrences;
+        let mut word = Vec::with_capacity(length);
+        for remaining in (0..length).rev() {
+            let mut selected = None;
+            for symbol in 0..self.alphabet {
+                let increment = usize::from(symbol == distinguished);
+                if count < increment {
+                    continue;
+                }
+                if let Some(next) = self.transitions[state][symbol as usize] {
+                    let mass = table[remaining][next][count - increment];
+                    if rank < mass {
+                        selected = Some((symbol, next, increment));
+                        break;
+                    }
+                    rank -= mass;
+                }
+            }
+            let (symbol, next, increment) = selected.ok_or(WordStudyError::Domain)?;
+            word.push(symbol);
+            state = next;
+            count -= increment;
+        }
+        Ok(Some(word))
+    }
+
 }
 
 #[cfg(test)]
@@ -199,4 +305,58 @@ mod tests {
         assert_eq!(WordAutomaton::new(2, &[vec![0, 1], vec![1, 0]]).unwrap(),
                    WordAutomaton::new(2, &[vec![1, 0], vec![0, 1], vec![1, 0]]).unwrap());
     }
+    #[test]
+    fn conditioned_rank_unrank_matches_literal_ordinal() {
+        let families = [
+            (2, vec![vec![0, 1], vec![1, 1, 0]]),
+            (2, vec![vec![0, 0], vec![1, 0, 1]]),
+            (3, vec![vec![0, 1, 0], vec![2, 2]]),
+            (3, vec![]),
+        ];
+        for (alphabet, patterns) in families {
+            let automaton = WordAutomaton::new(alphabet, &patterns).unwrap();
+            for length in 0..=6 {
+                let words = literal_words(alphabet, length, &patterns);
+                for distinguished in 0..alphabet {
+                    for count in 0..=length {
+                        let selected: Vec<_> = words
+                            .iter()
+                            .filter(|word| word.iter().filter(|&&x| x == distinguished).count() == count)
+                            .collect();
+                        for (rank, word) in selected.iter().enumerate() {
+                            assert_eq!(
+                                automaton.rank_word(word, distinguished, count).unwrap(),
+                                Some(rank as u128)
+                            );
+                            assert_eq!(
+                                automaton.unrank_word(length, distinguished, count, rank as u128).unwrap(),
+                                Some((*word).to_vec())
+                            );
+                        }
+                        assert_eq!(
+                            automaton.unrank_word(length, distinguished, count, selected.len() as u128).unwrap(),
+                            None
+                        );
+                    }
+                }
+            }
+        }
+        let avoid = WordAutomaton::new(2, &[vec![1, 1]]).unwrap();
+        assert_eq!(avoid.rank_word(&[1, 1], 1, 2).unwrap(), None);
+        assert_eq!(avoid.rank_word(&[0, 1], 1, 0).unwrap(), None);
+        assert!(avoid.unrank_word(2, 1, 3, 0).is_err());
+    }
+
+    #[test]
+    fn large_conditioned_ranks_have_exact_inverse() {
+        let free = WordAutomaton::new(4, &[]).unwrap();
+        let mass = free.count_polynomial(60, 2).unwrap()[30];
+        assert!(mass > u64::MAX as u128);
+        for rank in [0, 1, mass / 2, mass - 2, mass - 1] {
+            let word = free.unrank_word(60, 2, 30, rank).unwrap().unwrap();
+            assert_eq!(free.rank_word(&word, 2, 30).unwrap(), Some(rank));
+        }
+        assert_eq!(free.unrank_word(60, 2, 30, mass).unwrap(), None);
+    }
+
 }
