@@ -223,6 +223,162 @@ impl WordAutomaton {
 
 }
 
+/// Complete finite-state and coefficient-stage witness for one synthetic
+/// instance. The verifier checks every state, edge, and coefficient.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WordCertificate {
+    pub alphabet: u8,
+    pub patterns: Vec<Vec<u8>>,
+    pub length: usize,
+    pub distinguished: u8,
+    pub prefixes: Vec<Vec<u8>>,
+    pub transitions: Vec<Vec<Option<usize>>>,
+    pub stages: Vec<Vec<Vec<u128>>>,
+}
+
+impl WordCertificate {
+    pub fn produce(
+        alphabet: u8,
+        patterns: &[Vec<u8>],
+        length: usize,
+        distinguished: u8,
+    ) -> Result<Self, WordStudyError> {
+        let automaton = WordAutomaton::new(alphabet, patterns)?;
+        if length > 60 || distinguished >= alphabet {
+            return Err(WordStudyError::Domain);
+        }
+        let mut canonical = patterns.to_vec();
+        canonical.sort();
+        canonical.dedup();
+        let mut stages = vec![vec![vec![0_u128; length + 1]; automaton.state_count()]];
+        stages[0][0][0] = 1;
+        for step in 0..length {
+            let mut row = vec![vec![0_u128; length + 1]; automaton.state_count()];
+            for (state, counts) in stages[step].iter().enumerate() {
+                for (symbol, edge) in automaton.transitions[state].iter().enumerate() {
+                    if let Some(next) = edge {
+                        let increment = usize::from(symbol == distinguished as usize);
+                        for count in 0..=step {
+                            row[*next][count + increment] += counts[count];
+                        }
+                    }
+                }
+            }
+            stages.push(row);
+        }
+        Ok(Self {
+            alphabet,
+            patterns: canonical,
+            length,
+            distinguished,
+            prefixes: automaton.prefixes,
+            transitions: automaton.transitions,
+            stages,
+        })
+    }
+
+    /// Verify the declared finite instance without invoking the automaton
+    /// constructor or polynomial producer. Enumerate all literal candidate
+    /// suffixes, then reconstruct each coefficient from incoming transitions.
+    pub fn verify(&self) -> Result<Vec<u128>, WordStudyError> {
+        if !(2..=4).contains(&self.alphabet)
+            || self.patterns.len() > 16
+            || self.length > 60
+            || self.distinguished >= self.alphabet
+            || self.patterns.windows(2).any(|p| p[0] >= p[1])
+            || self.patterns.iter().any(|p| {
+                p.is_empty() || p.len() > 8 || p.iter().any(|&symbol| symbol >= self.alphabet)
+            })
+        {
+            return Err(WordStudyError::Domain);
+        }
+        let mut prefixes = vec![Vec::new()];
+        for pattern in &self.patterns {
+            for len in 1..pattern.len() {
+                let candidate = pattern[..len].to_vec();
+                if !prefixes.contains(&candidate) {
+                    prefixes.push(candidate);
+                }
+            }
+        }
+        prefixes.sort();
+        let size = prefixes.len();
+        let width = self.length + 1;
+        if self.prefixes != prefixes
+            || self.transitions.len() != size
+            || self.transitions.iter().any(|row| row.len() != self.alphabet as usize)
+            || self.stages.len() != width
+            || self.stages.iter().any(|stage| {
+                stage.len() != size || stage.iter().any(|row| row.len() != width)
+            })
+        {
+            return Err(WordStudyError::Domain);
+        }
+        for (state, prefix) in prefixes.iter().enumerate() {
+            for symbol in 0..self.alphabet {
+                let mut word = prefix.clone();
+                word.push(symbol);
+                let mut expected = None;
+                let blocked = self.patterns.iter().any(|pattern| {
+                    pattern.len() <= word.len()
+                        && word[word.len() - pattern.len()..] == pattern[..]
+                });
+                if !blocked {
+                    for offset in 0..=word.len() {
+                        if let Ok(index) = prefixes.binary_search(&word[offset..].to_vec()) {
+                            expected = Some(index);
+                            break;
+                        }
+                    }
+                }
+                if self.transitions[state][symbol as usize] != expected {
+                    return Err(WordStudyError::Domain);
+                }
+            }
+        }
+        let mut initial = vec![vec![0_u128; width]; size];
+        initial[0][0] = 1;
+        if self.stages[0] != initial {
+            return Err(WordStudyError::Domain);
+        }
+        // Incoming edge sets are independently assembled from the checked
+        // table. Each next coefficient is the sum over its predecessor
+        // cells, not a write-based replay of the producer.
+        let mut incoming = vec![Vec::new(); size];
+        for (state, row) in self.transitions.iter().enumerate() {
+            for (symbol, edge) in row.iter().enumerate() {
+                if let Some(next) = edge {
+                    incoming[*next].push((state, usize::from(symbol == self.distinguished as usize)));
+                }
+            }
+        }
+        for step in 1..=self.length {
+            for (state, predecessors) in incoming.iter().enumerate() {
+                for k in 0..width {
+                    let mut expected = 0_u128;
+                    if k <= step {
+                        for &(previous, increment) in predecessors {
+                            if k >= increment {
+                                expected += self.stages[step - 1][previous][k - increment];
+                            }
+                        }
+                    }
+                    if self.stages[step][state][k] != expected {
+                        return Err(WordStudyError::Domain);
+                    }
+                }
+            }
+        }
+        let mut result = vec![0_u128; width];
+        for row in &self.stages[self.length] {
+            for (k, mass) in row.iter().enumerate() {
+                result[k] += mass;
+            }
+        }
+        Ok(result)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -357,6 +513,72 @@ mod tests {
             assert_eq!(free.rank_word(&word, 2, 30).unwrap(), Some(rank));
         }
         assert_eq!(free.unrank_word(60, 2, 30, mass).unwrap(), None);
+    }
+
+    #[test]
+    fn detached_word_certificate_matches_independent_literal_counts() {
+        let families = [
+            vec![],
+            vec![vec![1]],
+            vec![vec![0, 1], vec![1, 1, 0], vec![0, 1]],
+            vec![vec![0, 1, 0], vec![2, 2]],
+        ];
+        for patterns in families {
+            for length in 0..=7 {
+                for distinguished in 0..3 {
+                    let proof = WordCertificate::produce(3, &patterns, length, distinguished).unwrap();
+                    let mut expected = vec![0; length + 1];
+                    for word in literal_words(3, length, &patterns) {
+                        expected[word.iter().filter(|&&symbol| symbol == distinguished).count()] += 1;
+                    }
+                    assert_eq!(proof.verify().unwrap(), expected);
+                    // Literal accepted prefixes exercise every state and
+                    // stage, not merely the terminal coefficient totals.
+                    for step in 0..=length {
+                        let mut literal = vec![vec![0_u128; length + 1]; proof.prefixes.len()];
+                        for word in literal_words(3, step, &patterns) {
+                            let state = proof.prefixes.iter().enumerate()
+                                .filter(|(_, prefix)| word.ends_with(prefix))
+                                .max_by_key(|(_, prefix)| prefix.len()).unwrap().0;
+                            let count = word.iter().filter(|&&symbol| symbol == distinguished).count();
+                            literal[state][count] += 1;
+                        }
+                        assert_eq!(proof.stages[step], literal);
+                    }
+                }
+            }
+        }
+        let proof = WordCertificate::produce(4, &[], 60, 2).unwrap();
+        assert_eq!(proof.verify().unwrap().iter().sum::<u128>(), 4_u128.pow(60));
+    }
+
+    #[test]
+    fn detached_word_certificate_rejects_altered_claims() {
+        let proof = WordCertificate::produce(3, &[vec![0, 1], vec![2, 2]], 5, 1).unwrap();
+        let mut bad = proof.clone();
+        bad.prefixes.push(vec![0, 1]);
+        assert!(bad.verify().is_err());
+        let mut bad = proof.clone();
+        bad.transitions[0][0] = None;
+        assert!(bad.verify().is_err());
+        let mut bad = proof.clone();
+        bad.transitions[0][0] = Some(usize::MAX);
+        assert!(bad.verify().is_err());
+        let mut bad = proof.clone();
+        bad.patterns.reverse();
+        assert!(bad.verify().is_err());
+        let mut bad = proof.clone();
+        bad.stages[0][0][0] = 2;
+        assert!(bad.verify().is_err());
+        let mut bad = proof.clone();
+        bad.stages[2][0][0] = u128::MAX;
+        assert!(bad.verify().is_err());
+        let mut bad = proof.clone();
+        bad.stages[5].pop();
+        assert!(bad.verify().is_err());
+        let mut bad = proof.clone();
+        bad.stages[5][0][0] += 1;
+        assert!(bad.verify().is_err());
     }
 
 }

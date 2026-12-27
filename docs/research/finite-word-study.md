@@ -39,3 +39,20 @@ The permanent tests literally enumerate and sort four binary/ternary word
 families through length six, compare every conditioned ordinal and reject
 the first nonexistent rank. A length-60 free family tests rank zero, one,
 middle and final ordinals using counts larger than u64, with exact inverse.
+
+## Detached finite coefficient witness
+
+A witness records the declared canonical pattern set, exact state prefixes,
+transition table, every count stage, and the distinguished symbol. Separate
+verification enumerates candidate suffixes by their literal offset, checks
+all missing and present edges, then reconstructs every coefficient from
+incoming edges to that state. It checks canonical ordering and exact table
+shapes before replay. Induction from the unit empty-word mass proves that
+all prior checked coefficients are bounded by the total possible words,
+even when a submitted coefficient is maliciously large.
+
+The independent tests exhaust four small pattern families over three
+symbols, including the empty rule family, a single-symbol rule and
+duplicate rules. Every intermediate state/coefficient stage is also
+checked directly by literal accepted prefixes. They also reject altered state sets, transition edges,
+pattern order, initial/intermediate/final mass and malformed row counts.
