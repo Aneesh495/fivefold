@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  echo "Usage: verify_release_sums.sh [DIST_DIR]"
+  exit 0
+fi
+if [[ "${1:-}" == -* ]]; then
+  echo "Usage: verify_release_sums.sh [DIST_DIR]" >&2
+  exit 1
+fi
+
 DIST_DIR="${1:-dist}"
 if [[ ! -d "$DIST_DIR" ]]; then
   echo "ERROR: directory '$DIST_DIR' not found" >&2
