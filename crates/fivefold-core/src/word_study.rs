@@ -790,3 +790,180 @@ mod maximum_descent_tests {
         assert_eq!(MaximumDescentWords::new([0; 4]).unwrap().unrank(0), Some(vec![]));
     }
 }
+
+    
+/// Lexicographic rank/select in a finite synthetic multiset fiber with
+/// both a fixed number of strict descents and strict inversions.
+/// This is separate from the maximum-descent run bijection: here the
+/// two exact statistics constrain each prefix extension.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JointStatisticWords {
+    counts: [u8; 4],
+    length: usize,
+    descents: usize,
+    inversions: usize,
+}
+
+type JointState = ([u8; 4], Option<u8>, usize, usize);
+type JointMemo = std::collections::BTreeMap<JointState, u128>;
+
+impl JointStatisticWords {
+    pub fn new(counts: [u8; 4], descents: usize, inversions: usize)
+        -> Result<Self, WordStudyError>
+    {
+        let length = counts.iter().map(|&x| usize::from(x)).sum::<usize>();
+        let pairs = counts.iter().enumerate().map(|(i, &x)|
+            usize::from(x) * counts[i+1..].iter().map(|&y| usize::from(y)).sum::<usize>()
+        ).sum::<usize>();
+        if length > 12 || descents > length - usize::from(*counts.iter().max().unwrap())
+            || inversions > pairs
+        {
+            return Err(WordStudyError::Domain);
+        }
+        Ok(Self { counts, length, descents, inversions })
+    }
+
+    fn start(&self) -> JointState {
+        (self.counts, None, self.descents, self.inversions)
+    }
+
+    fn extend(&self, state: JointState, j: u8) -> Option<JointState> {
+        let (mut rem, last, d, i) = state;
+        let k = usize::from(j);
+        if k >= 4 || rem[k] == 0 {
+            return None;
+        }
+        let delta_d = if last.is_some_and(|x| x > j) { 1 } else { 0 };
+        let delta_i = (k+1..4).map(|x| usize::from(self.counts[x] - rem[x])).sum::<usize>();
+        rem[k] -= 1;
+        Some((rem, Some(j), d.checked_sub(delta_d)?, i.checked_sub(delta_i)?))
+    }
+
+    fn completions(&self, state: JointState, memo: &mut JointMemo) -> u128 {
+        if let Some(&v) = memo.get(&state) {
+            return v;
+        }
+        let (rem, _, d, i) = state;
+        let value = if rem == [0; 4] {
+            if d == 0 && i == 0 { 1 } else { 0 }
+        } else {
+            (0..4).filter_map(|j| self.extend(state, j))
+                .map(|next| self.completions(next, memo)).sum()
+        };
+        memo.insert(state, value);
+        value
+    }
+
+    pub fn count(&self) -> u128 {
+        self.completions(self.start(), &mut JointMemo::new())
+    }
+
+    pub fn rank(&self, word: &[u8]) -> Option<u128> {
+        if word.len() != self.length { return None; }
+        let mut state = self.start();
+        let mut memo = JointMemo::new();
+        let mut rank = 0;
+        for &symbol in word {
+            let next = self.extend(state, symbol)?;
+            for j in 0..symbol {
+                if let Some(earlier) = self.extend(state, j) {
+                    rank += self.completions(earlier, &mut memo);
+                }
+            }
+            state = next;
+        }
+        (state.0 == [0; 4] && state.2 == 0 && state.3 == 0).then_some(rank)
+    }
+
+    pub fn unrank(&self, mut rank: u128) -> Option<Vec<u8>> {
+        let mut memo = JointMemo::new();
+        let mut state = self.start();
+        if rank >= self.completions(state, &mut memo) { return None; }
+        let mut word = Vec::with_capacity(self.length);
+        while word.len() < self.length {
+            let mut selected = None;
+            for j in 0..4 {
+                if let Some(next) = self.extend(state, j) {
+                    let mass = self.completions(next, &mut memo);
+                    if rank < mass {
+                        selected = Some((j, next));
+                        break;
+                    }
+                    rank -= mass;
+                }
+            }
+            let (j, next) = selected?;
+            word.push(j);
+            state = next;
+        }
+        Some(word)
+    }
+}
+
+#[cfg(test)]
+mod joint_statistic_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn statistic(word: &[u8]) -> (usize, usize) {
+        let d = word.windows(2).filter(|w| w[0] > w[1]).count();
+        let i = word.iter().enumerate().map(|(k, x)| word[k+1..].iter()
+            .filter(|y| x > *y).count()).sum();
+        (d, i)
+    }
+
+    fn literal(rem: &mut [u8;4], word: &mut Vec<u8>, out: &mut BTreeMap<(usize,usize),Vec<Vec<u8>>>) {
+        if *rem == [0;4] {
+            out.entry(statistic(word)).or_default().push(word.clone());
+        } else {
+            for j in 0..4 {
+                if rem[j] > 0 {
+                    rem[j] -= 1;
+                    word.push(j as u8);
+                    literal(rem,word,out);
+                    word.pop();
+                    rem[j] += 1;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn exact_joint_fiber_rank_select_matches_9841_literal_words() {
+        let mut total = 0;
+        for a in 0..=8 {
+            for b in 0..=8-a {
+                for c in 0..=8-a-b {
+                    let counts = [a,b,c,0];
+                    let mut fibers = BTreeMap::new();
+                    literal(&mut counts.clone(), &mut Vec::new(), &mut fibers);
+                    for ((d,i), words) in fibers {
+                        let study = JointStatisticWords::new(counts,d,i).unwrap();
+                        assert_eq!(study.count(), words.len() as u128);
+                        for (r,w) in words.iter().enumerate() {
+                            assert_eq!(study.rank(w), Some(r as u128));
+                            assert_eq!(study.unrank(r as u128).as_ref(), Some(w));
+                            total += 1;
+                        }
+                        assert!(study.unrank(study.count()).is_none());
+                    }
+                }
+            }
+        }
+        assert_eq!(total,9841);
+        let hard = JointStatisticWords::new([3,3,3,3],5,27).unwrap();
+        assert_eq!(hard.count(),7691);
+        for r in [0,3845,7690] {
+            let w = hard.unrank(r).unwrap();
+            assert_eq!(statistic(&w),(5,27));
+            assert_eq!(hard.rank(&w),Some(r));
+        }
+        assert!(hard.rank(&[4;12]).is_none());
+        assert!(JointStatisticWords::new([13,0,0,0],0,0).is_err());
+        let impossible = JointStatisticWords::new([1,1,0,0],0,1).unwrap();
+        assert_eq!(impossible.count(),0);
+        assert!(impossible.unrank(0).is_none());
+        assert!(impossible.rank(&[1,0]).is_none());
+        assert_eq!(JointStatisticWords::new([0;4],0,0).unwrap().unrank(0),Some(vec![]));
+    }
+}
