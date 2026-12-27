@@ -967,3 +967,101 @@ mod joint_statistic_tests {
         assert_eq!(JointStatisticWords::new([0;4],0,0).unwrap().unrank(0),Some(vec![]));
     }
 }
+
+
+// Exact counts of artificial binary words conditioned on both symbol
+// populations and separate longest-run upper bounds. A word alternates
+// positive-length zero and one runs, so a pair of composition counts
+// determines its population; equal positive run counts admit two starts.
+pub fn binary_run_cap_count(
+    zeros: u8, ones: u8, zero_cap: u8, one_cap: u8,
+) -> Result<u128, WordStudyError> {
+    let (a,b,x,y) = (zeros as usize,ones as usize,zero_cap as usize,one_cap as usize);
+    if a+b > 60 || x > 60 || y > 60 {
+        return Err(WordStudyError::Domain);
+    }
+    if a+b == 0 { return Ok(1); }
+    fn compositions(n: usize, cap: usize) -> Vec<u128> {
+        let mut dp = vec![vec![0u128; n+1]; n+1];
+        dp[0][0] = 1;
+        for r in 1..=n {
+            for mass in 1..=n {
+                for len in 1..=cap.min(mass) {
+                    let previous = dp[r-1][mass-len];
+                    dp[r][mass] += previous;
+                }
+            }
+        }
+        dp.into_iter().map(|row| row[n]).collect()
+    }
+    let left = compositions(a,x);
+    let right = compositions(b,y);
+    let mut value = 0u128;
+    for (r,&l) in left.iter().enumerate() {
+        for (s,&q) in right.iter().enumerate() {
+            let multiplicity = if r == s && r > 0 { 2 }
+                else if r.abs_diff(s) == 1 { 1 } else { 0 };
+            value += multiplicity * l * q;
+        }
+    }
+    Ok(value)
+}
+
+#[cfg(test)]
+mod binary_run_cap_tests {
+    use super::*;
+
+    #[test]
+    fn bounded_run_compositions_match_2047_literal_words_and_1001_caps() {
+        let mut words = 0;
+        let mut controls = 0;
+        for n in 0usize..=10 {
+            let mut observations = Vec::new();
+            for mask in 0..(1usize<<n) {
+                let mut ones = 0;
+                let mut peaks = [0usize;2];
+                let mut last = 2usize;
+                let mut length = 0;
+                for i in 0..n {
+                    let bit = (mask>>i)&1;
+                    ones += bit;
+                    length = if bit == last { length+1 } else { 1 };
+                    last = bit;
+                    peaks[bit] = peaks[bit].max(length);
+                }
+                observations.push((n-ones,peaks));
+                words += 1;
+            }
+            for a in 0..=n {
+                let b = n-a;
+                for x in 0..=a {
+                    for y in 0..=b {
+                        let expected = observations.iter().filter(|(z,p)|
+                            *z == a && p[0] <= x && p[1] <= y).count() as u128;
+                        assert_eq!(binary_run_cap_count(a as u8,b as u8,x as u8,y as u8),
+                            Ok(expected));
+                        controls += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!((words,controls),(2047,1001));
+    }
+
+    #[test]
+    fn balanced_sixty_symbol_population_has_dependent_run_caps() {
+        let total = binary_run_cap_count(30,30,30,30).unwrap();
+        let one = binary_run_cap_count(30,30,4,30).unwrap();
+        let both = binary_run_cap_count(30,30,4,4).unwrap();
+        assert_eq!(total,118264581564861424);
+        assert_eq!(one,42994720561149221);
+        assert_eq!(both,20056654770125212);
+        assert!(both*total > one*one);
+        assert_eq!(binary_run_cap_count(30,30,5,5),Ok(55410482289589690));
+        assert_eq!(binary_run_cap_count(0,0,0,0),Ok(1));
+        assert_eq!(binary_run_cap_count(0,4,0,3),Ok(0));
+        assert_eq!(binary_run_cap_count(0,4,0,4),Ok(1));
+        assert!(binary_run_cap_count(31,30,4,4).is_err());
+        assert!(binary_run_cap_count(1,1,61,1).is_err());
+    }
+}
