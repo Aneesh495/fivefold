@@ -30,6 +30,7 @@ pub mod symmetry_group_table;
 pub mod threat_matrix;
 pub mod threat_patterns_table;
 pub mod turn_clock;
+pub mod word_study;
 pub mod zobrist;
 
 pub use bitboard_patterns::{
