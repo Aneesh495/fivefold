@@ -1258,3 +1258,138 @@ mod durfee_partition_ordinal_tests {
         assert!(durfee_partition_count(17, 1, 1, 1).is_err());
     }
 }
+
+/// Exact zero-equal-neighbor class for a bounded, fixed multiset of
+/// artificial symbols. No game state or actual strategy is involved.
+struct SeparatedWordCounts {
+    memo: std::collections::BTreeMap<(Vec<u8>, u8), u64>,
+}
+
+impl SeparatedWordCounts {
+    fn new(counts: &[u8]) -> Result<Self, WordStudyError> {
+        if !(2..=4).contains(&counts.len()) || counts.iter().map(|&x| u32::from(x)).sum::<u32>() > 24 {
+            return Err(WordStudyError::Domain);
+        }
+        Ok(Self { memo: std::collections::BTreeMap::new() })
+    }
+
+    fn mass(&mut self, counts: &mut [u8], last: u8) -> u64 {
+        let key = (counts.to_vec(), last);
+        if let Some(&n) = self.memo.get(&key) { return n; }
+        let value = if counts.iter().all(|&c| c == 0) { 1 } else {
+            let mut n = 0;
+            for i in 0..counts.len() {
+                if i as u8 == last || counts[i] == 0 { continue; }
+                counts[i] -= 1;
+                n += self.mass(counts, i as u8);
+                counts[i] += 1;
+            }
+            n
+        };
+        self.memo.insert(key,value);
+        value
+    }
+}
+
+pub fn separated_multiset_count(counts: &[u8]) -> Result<u64, WordStudyError> {
+    Ok(SeparatedWordCounts::new(counts)?.mass(&mut counts.to_vec(), u8::MAX))
+}
+
+pub fn separated_multiset_unrank(counts: &[u8], mut ordinal: u64) -> Result<Option<Vec<u8>>,WordStudyError> {
+    let mut counter = SeparatedWordCounts::new(counts)?;
+    let mut left = counts.to_vec();
+    let mut last = u8::MAX;
+    let mut word = Vec::new();
+    if ordinal >= counter.mass(&mut left,last) { return Ok(None); }
+    while left.iter().any(|&x| x != 0) {
+        let mut chosen = None;
+        for i in 0..left.len() {
+            if i as u8 == last || left[i] == 0 { continue; }
+            left[i] -= 1;
+            let n = counter.mass(&mut left,i as u8);
+            if ordinal < n {
+                chosen = Some(i as u8);
+                break;
+            }
+            ordinal -= n;
+            left[i] += 1;
+        }
+        let Some(symbol) = chosen else { return Ok(None); };
+        word.push(symbol);
+        last = symbol;
+    }
+    Ok(Some(word))
+}
+
+pub fn separated_multiset_rank(counts: &[u8], word: &[u8]) -> Result<Option<u64>, WordStudyError> {
+    let mut counter = SeparatedWordCounts::new(counts)?;
+    if word.len() != counts.iter().map(|&x| usize::from(x)).sum::<usize>() { return Ok(None); }
+    let mut left = counts.to_vec();
+    let mut last = u8::MAX;
+    let mut rank = 0;
+    for &symbol in word {
+        let s = usize::from(symbol);
+        if s >= left.len() || left[s] == 0 || symbol == last { return Ok(None); }
+        for i in 0..s {
+            if i as u8 == last || left[i] == 0 { continue; }
+            left[i] -= 1;
+            rank += counter.mass(&mut left,i as u8);
+            left[i] += 1;
+        }
+        left[s] -= 1;
+        last = symbol;
+    }
+    Ok(Some(rank))
+}
+
+#[cfg(test)]
+mod separated_multiset_tests {
+    use super::*;
+    fn literal(left: &mut [u8], word: &mut Vec<u8>, out: &mut Vec<Vec<u8>>) {
+        if left.iter().all(|&x| x == 0) {
+            if word.windows(2).all(|w| w[0] != w[1]) { out.push(word.clone()); }
+            return;
+        }
+        for i in 0..left.len() {
+            if left[i] == 0 { continue; }
+            left[i] -= 1;
+            word.push(i as u8);
+            literal(left,word,out);
+            word.pop();
+            left[i] += 1;
+        }
+    }
+
+    #[test]
+    fn separated_ordinals_match_358_literal_multiset_words() {
+        let (mut words, mut populations) = (0,0);
+        for a in 0..=3 { for b in 0..=3 { for c in 0..=3 {
+            if a+b+c > 7 { continue; }
+            let counts = [a,b,c];
+            let mut remaining = counts;
+            let mut out = Vec::new();
+            literal(&mut remaining,&mut Vec::new(),&mut out);
+            assert_eq!(separated_multiset_count(&counts),Ok(out.len() as u64));
+            for (rank,word) in out.iter().enumerate() {
+                assert_eq!(separated_multiset_rank(&counts,word),Ok(Some(rank as u64)));
+                assert_eq!(separated_multiset_unrank(&counts,rank as u64),Ok(Some(word.clone())));
+            }
+            assert_eq!(separated_multiset_unrank(&counts,out.len() as u64),Ok(None));
+            words += out.len();
+            populations += 1;
+        }}}
+        assert_eq!((words,populations),(358,60));
+        for (counts,mass) in [([8,8,8],2_403_588),([12,6,6],7_392),([10,10,4],74_448)] {
+            assert_eq!(separated_multiset_count(&counts),Ok(mass));
+            for ordinal in [0,1,mass/2,mass-1] {
+                let word = separated_multiset_unrank(&counts,ordinal).unwrap().unwrap();
+                assert!(word.windows(2).all(|w| w[0]!=w[1]));
+                assert_eq!(separated_multiset_rank(&counts,&word),Ok(Some(ordinal)));
+            }
+        }
+        assert_eq!(separated_multiset_count(&[13,6,5]),Ok(0));
+        assert_eq!(separated_multiset_rank(&[2,1],&[0,0,1]),Ok(None));
+        assert_eq!(separated_multiset_rank(&[1,1],&[0,2]),Ok(None));
+        assert!(separated_multiset_count(&[25,0]).is_err());
+    }
+}
