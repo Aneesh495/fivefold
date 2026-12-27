@@ -582,3 +582,211 @@ mod tests {
     }
 
 }
+
+
+/// Constructive bijection for maximum strict adjacent descents of
+/// synthetic multiset words on four labels. Split a word into maximal
+/// strictly decreasing runs. A class of size M=max(counts) requires
+/// at least M runs, so n-M descents is the maximum. At the maximum,
+/// each label occurs in a subset of the M runs. The largest class
+/// occurs in every run; that common label guarantees non-descending
+/// boundaries when each run is written in decreasing order.
+///
+/// Mixed-radix order on the four run subsets (not word lexicographic).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MaximumDescentWords {
+    counts: [u8; 4],
+    runs: u8,
+    length: usize,
+    radices: [u128; 4],
+}
+
+fn choose_runs(n: u8, k: u8) -> u128 {
+    if k > n {
+        return 0;
+    }
+    let mut value = 1_u128;
+    for i in 1..=k {
+        value = value * u128::from(n - k + i) / u128::from(i);
+    }
+    value
+}
+
+fn run_subset_rank(mask: u64, runs: u8, mut remaining: u8) -> u128 {
+    let mut rank = 0;
+    for index in 0..runs {
+        if mask & (1_u64 << index) != 0 {
+            remaining -= 1;
+        } else if remaining > 0 {
+            rank += choose_runs(runs - index - 1, remaining - 1);
+        }
+    }
+    rank
+}
+
+fn run_subset_unrank(runs: u8, mut remaining: u8, mut rank: u128) -> u64 {
+    let mut mask = 0;
+    for index in 0..runs {
+        if remaining == 0 {
+            break;
+        }
+        let mass = choose_runs(runs - index - 1, remaining - 1);
+        if rank < mass {
+            mask |= 1_u64 << index;
+            remaining -= 1;
+        } else {
+            rank -= mass;
+        }
+    }
+    mask
+}
+
+impl MaximumDescentWords {
+    pub fn new(counts: [u8; 4]) -> Result<Self, WordStudyError> {
+        let length: usize = counts.iter().map(|&c| usize::from(c)).sum();
+        if length > 60 {
+            return Err(WordStudyError::Domain);
+        }
+        let runs = *counts.iter().max().unwrap();
+        let radices = counts.map(|c| choose_runs(runs, c));
+        Ok(Self { counts, runs, length, radices })
+    }
+
+    pub fn maximum_descents(&self) -> usize {
+        self.length - usize::from(self.runs)
+    }
+
+    /// Exact population: each label independently chooses its occupied runs.
+    /// The bijection bounds this product by 4^60, below u128 capacity.
+    pub fn count(&self) -> u128 {
+        self.radices.iter().product()
+    }
+
+    pub fn rank(&self, word: &[u8]) -> Option<u128> {
+        if word.len() != self.length {
+            return None;
+        }
+        if word.is_empty() {
+            return Some(0);
+        }
+        let mut actual = [0_u8; 4];
+        let mut masks = [0_u64; 4];
+        let mut run = 0;
+        let mut previous = None;
+        for &symbol in word {
+            let i = usize::from(symbol);
+            if i >= actual.len() {
+                return None;
+            }
+            if previous.is_some_and(|p| p <= symbol) {
+                run += 1;
+            }
+            if run >= self.runs {
+                return None;
+            }
+            actual[i] += 1;
+            masks[i] |= 1_u64 << run;
+            previous = Some(symbol);
+        }
+        if actual != self.counts || run + 1 != self.runs {
+            return None;
+        }
+        let mut rank = 0_u128;
+        for (i, &mask) in masks.iter().enumerate() {
+            rank = rank * self.radices[i] + run_subset_rank(mask, self.runs, self.counts[i]);
+        }
+        Some(rank)
+    }
+
+    pub fn unrank(&self, mut rank: u128) -> Option<Vec<u8>> {
+        if rank >= self.count() {
+            return None;
+        }
+        let mut masks = [0_u64; 4];
+        for i in (0..4).rev() {
+            let digit = rank % self.radices[i];
+            rank /= self.radices[i];
+            masks[i] = run_subset_unrank(self.runs, self.counts[i], digit);
+        }
+        let mut word = Vec::with_capacity(self.length);
+        for run in 0..self.runs {
+            for symbol in (0..4).rev() {
+                if masks[symbol] & (1_u64 << run) != 0 {
+                    word.push(symbol as u8);
+                }
+            }
+        }
+        Some(word)
+    }
+}
+
+#[cfg(test)]
+mod maximum_descent_tests {
+    use super::*;
+
+    fn literal_words(counts: &mut [u8; 4], current: &mut Vec<u8>, out: &mut Vec<Vec<u8>>) {
+        if counts.iter().all(|&x| x == 0) {
+            out.push(current.clone());
+            return;
+        }
+        for i in 0..counts.len() {
+            if counts[i] > 0 {
+                counts[i] -= 1;
+                current.push(i as u8);
+                literal_words(counts, current, out);
+                current.pop();
+                counts[i] += 1;
+            }
+        }
+    }
+
+    fn descents(word: &[u8]) -> usize {
+        word.windows(2).filter(|w| w[0] > w[1]).count()
+    }
+
+    #[test]
+    fn maximum_descent_run_bijection_matches_1512_literal_words() {
+        let mut cases = 0;
+        let mut max_words = 0;
+        let mut all_words = 0;
+        for a in 0..=8 {
+            for b in 0..=8 - a {
+                for c in 0..=8 - a - b {
+                    let counts = [a, b, c, 0];
+                    let study = MaximumDescentWords::new(counts).unwrap();
+                    let mut words = Vec::new();
+                    literal_words(&mut counts.clone(), &mut Vec::new(), &mut words);
+                    let max = words.iter().map(|w| descents(w)).max().unwrap();
+                    let mut seen = BTreeSet::new();
+                    all_words += words.len();
+                    cases += 1;
+                    for word in words {
+                        if descents(&word) == max {
+                            let rank = study.rank(&word).unwrap();
+                            assert!(seen.insert(rank));
+                            assert_eq!(study.unrank(rank), Some(word));
+                            max_words += 1;
+                        } else {
+                            assert_eq!(study.rank(&word), None);
+                        }
+                    }
+                    assert_eq!(study.maximum_descents(), max);
+                    assert_eq!(study.count(), seen.len() as u128);
+                    assert!(study.unrank(study.count()).is_none());
+                    assert_eq!(seen.iter().copied().collect::<Vec<_>>(), (0..study.count()).collect::<Vec<_>>());
+                }
+            }
+        }
+        assert_eq!((cases, all_words, max_words), (165, 9841, 1512));
+        let hard = MaximumDescentWords::new([20, 10, 10, 10]).unwrap();
+        assert_eq!(hard.count(), 6_306_605_327_953_216);
+        for rank in [0, hard.count() / 2, hard.count() - 1] {
+            let word = hard.unrank(rank).unwrap();
+            assert_eq!(descents(&word), 30);
+            assert_eq!(hard.rank(&word), Some(rank));
+        }
+        assert!(MaximumDescentWords::new([60, 1, 0, 0]).is_err());
+        assert_eq!(MaximumDescentWords::new([1, 0, 0, 0]).unwrap().rank(&[4]), None);
+        assert_eq!(MaximumDescentWords::new([0; 4]).unwrap().unrank(0), Some(vec![]));
+    }
+}
