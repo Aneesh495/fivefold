@@ -56,3 +56,44 @@ symbols, including the empty rule family, a single-symbol rule and
 duplicate rules. Every intermediate state/coefficient stage is also
 checked directly by literal accepted prefixes. They also reject altered state sets, transition edges,
 pattern order, initial/intermediate/final mass and malformed row counts.
+
+
+## Standalone offline interface and source package
+
+The standalone Rust entry point uses only the standard library and the exact
+study module. Build it from the checkout or the extracted source package:
+
+```sh
+rustc --edition=2021 research/finite-word-study/main.rs -o word-study
+./word-study count 2 11 6 1
+./word-study unrank 2 11 6 1 2 3
+./word-study certify 2 11 6 1 > witness.txt
+./word-study verify < witness.txt
+```
+
+The count is a space-separated exact polynomial. The pattern argument is a
+comma-separated list of digit words or a single `-` for no rules. The empty
+word is also represented by `-`. The rank and unrank operations print
+`none` when the requested word or ordinal is outside the selected class.
+
+The certificate is a canonical text format: its fixed header, declared
+dimensions, pattern and prefix rows, transition rows and coefficient stages
+are all preserved. Verification checks the byte and dimension bounds,
+canonical representation and complete independent native recurrence. It
+returns the verified polynomial or exits with error, never a partial claim.
+
+```sh
+python3 research/finite-word-study/package.py finite-word-study.tar.gz
+python3 research/finite-word-study/acceptance.py
+```
+
+The archive has explicit source files, fixed ownership and timestamps, and
+deterministic order; two fresh builds must have identical bytes with the same
+compressor. Acceptance reconstructs the archive in a clean directory,
+compiles and tests both source and relocated Rust, and independently compares
+60 population certificates and 360 ordinal cases per environment. A 60-symbol binary no-adjacent-ones
+certificate is compared against exact binomial coefficients, and a 105-bit
+free-family rank class exercises extreme ordinals. It
+rejects altered counts, malformed dimensions, noncanonical trailing data and
+out-of-domain requests. This is source package evidence, not a claim of a
+public release or validation of the existing game engine.

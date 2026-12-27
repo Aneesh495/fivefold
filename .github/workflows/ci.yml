@@ -48,6 +48,9 @@ jobs:
       - name: Run full workspace unit and integration tests
         run: cargo test --locked --workspace
 
+      - name: Verify standalone finite-word package and relocated native CLI
+        run: python3 research/finite-word-study/acceptance.py
+
       - name: Build release CLI and run doctor + differential verification
         run: |
           cargo build --locked --release --bin fivefold-cli
