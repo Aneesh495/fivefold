@@ -155,13 +155,22 @@ impl DiffTape {
 
     /// Truncates the tape back to `target_ply`, reverting `board` cleanly.
     pub fn truncate_to(&mut self, board: &mut Board, target_ply: usize) -> Result<(), CoreError> {
-        while self.deltas.len() > target_ply {
-            if let Some(delta) = self.deltas.pop() {
-                let ply = delta.ply;
-                delta.apply_backward(board, self.profile_id)?;
-                self.checkpoints.remove(&ply);
-            }
+        if target_ply > self.deltas.len() {
+            return Err(CoreError::RecordParse(format!(
+                "requested ply {} exceeds tape length {}",
+                target_ply,
+                self.deltas.len()
+            )));
         }
+        // A failed rewind must not remove any moves or checkpoints, nor
+        // leave the caller's board at an intermediate position.
+        let mut candidate = board.clone();
+        for delta in self.deltas[target_ply..].iter().rev() {
+            delta.apply_backward(&mut candidate, self.profile_id)?;
+        }
+        self.deltas.truncate(target_ply);
+        self.checkpoints.retain(|&ply, _| ply <= target_ply);
+        *board = candidate;
         Ok(())
     }
 
@@ -513,5 +522,52 @@ impl PositionHashIndex {
 
     pub fn unique_positions(&self) -> usize {
         self.entries.len()
+    }
+}
+
+
+#[cfg(test)]
+mod atomic_tape_tests {
+    use super::*;
+
+    #[test]
+    fn rejected_truncation_preserves_board_and_entire_tape() {
+        let profile = RuleProfile::from_id(RuleProfileId::Freestyle15);
+        let moves = [
+            (Coord::new(7, 7), Color::Black),
+            (Coord::new(7, 8), Color::White),
+            (Coord::new(6, 7), Color::Black),
+            (Coord::new(8, 8), Color::White),
+            (Coord::new(5, 7), Color::Black),
+        ];
+        let original = DiffTape::from_moves(&profile, &moves, 4).unwrap();
+        let mut tape = original.clone();
+        let mut stale = original.materialize_at(4).unwrap();
+        let stale_cells = stale.cells().to_vec();
+        assert!(tape.truncate_to(&mut stale, 2).is_err());
+        assert_eq!(tape.deltas, original.deltas);
+        assert_eq!(tape.checkpoints, original.checkpoints);
+        assert_eq!(stale.cells(), stale_cells.as_slice());
+
+        let mut tape = original.clone();
+        tape.deltas[2].z_after ^= 1;
+        let saved = tape.clone();
+        let mut board = original.materialize_at(5).unwrap();
+        let cells = board.cells().to_vec();
+        assert!(tape.truncate_to(&mut board, 1).is_err());
+        assert_eq!(tape.deltas, saved.deltas);
+        assert_eq!(tape.checkpoints, saved.checkpoints);
+        assert_eq!(board.cells(), cells.as_slice());
+
+        let mut tape = original.clone();
+        assert!(tape.truncate_to(&mut board, 6).is_err());
+        assert_eq!(board.cells(), cells.as_slice());
+        assert_eq!(tape.deltas, original.deltas);
+        let expected = original.materialize_at(2).unwrap();
+        tape.truncate_to(&mut board, 2).unwrap();
+        assert_eq!(board.cells(), expected.cells());
+        assert_eq!(tape.deltas.len(), 2);
+        assert!(tape.checkpoints.keys().all(|&ply| ply <= 2));
+        tape.verify_integrity().unwrap();
     }
 }
