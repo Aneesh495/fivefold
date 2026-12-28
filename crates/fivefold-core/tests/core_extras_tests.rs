@@ -248,3 +248,17 @@ fn failed_move_delta_leaves_fictional_board_unchanged() {
     delta.apply_backward(&mut board,profile.id).unwrap();
     assert_eq!(board,before);
 }
+
+#[test]
+fn compact_fen_rejects_terminal_positions_even_with_normal_tag() {
+    for grid in [
+        "XXXXX/OOOO1/5/5/5",
+        "OOOOO/XXXX1/X4/5/5",
+        "XXOXX/XXOOO/OXXXO/OOXOX/OOXOX",
+    ] {
+        let fen = format!("ff1:5x5-freestyle:normal:p1:O:{grid}");
+        assert!(matches!(decode_compact_fen(&fen), Err(CoreError::TerminalContinuation)), "{grid}");
+    }
+    assert!(decode_compact_fen("ff1:5x5-freestyle:normal:p1:X:XXXX1/OOOO1/5/5/5").is_ok());
+    assert!(matches!(decode_compact_fen("ff1:5x5-freestyle:normal:p1:X:XXXXX/OOOOO/5/5/5"), Err(CoreError::InconsistentPosition(_))));
+}
