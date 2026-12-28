@@ -75,6 +75,50 @@ struct TtSlot {
     best_move: Option<Coord>,
 }
 
+// A bounded heap holds the worst retained move first: lower score, then larger coordinate.
+struct CandidateRanks {
+    cap: usize,
+    sparse: bool,
+    all: Vec<(i32, Coord)>,
+    heap: std::collections::BinaryHeap<(std::cmp::Reverse<i32>, Coord)>,
+}
+
+impl CandidateRanks {
+    fn new(cap: usize, available: usize) -> Self {
+        let sparse = cap.saturating_mul(4) < available;
+        Self {
+            cap,
+            sparse,
+            all: Vec::with_capacity(if sparse { 0 } else { available }),
+            heap: std::collections::BinaryHeap::with_capacity(if sparse { cap } else { 0 }),
+        }
+    }
+
+    fn push(&mut self, score: i32, coord: Coord) {
+        if self.cap == 0 {
+            return;
+        }
+        if !self.sparse {
+            self.all.push((score, coord));
+            return;
+        }
+        let item = (std::cmp::Reverse(score), coord);
+        if self.heap.len() < self.cap {
+            self.heap.push(item);
+        } else if self.heap.peek().is_some_and(|worst| item < *worst) {
+            *self.heap.peek_mut().expect("nonempty bounded heap") = item;
+        }
+    }
+
+    fn finish(mut self) -> Vec<Coord> {
+        if self.sparse {
+            self.all = self.heap.into_iter().map(|(score, coord)| (score.0, coord)).collect();
+        }
+        self.all.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        self.all.into_iter().take(self.cap).map(|(_, coord)| coord).collect()
+    }
+}
+
 struct AlphaBetaCtx<'a> {
     board: &'a mut Board,
     profile: &'a RuleProfile,
@@ -157,7 +201,7 @@ impl<'a> AlphaBetaCtx<'a> {
 
         let mut immediate_wins = Vec::new();
         let mut forced_blocks = Vec::new();
-        let mut scored: Vec<(i32, Coord)> = Vec::with_capacity(raw.len());
+        let mut scored = CandidateRanks::new(self.limits.candidate_cap, raw.len());
 
         for c in raw {
             if !is_legal_stone(self.board, self.profile, to_move, c) {
@@ -197,7 +241,7 @@ impl<'a> AlphaBetaCtx<'a> {
                 let logit = score_move_with_policy(net, self.board, self.profile, to_move, c);
                 order_score += (logit * 250.0) as i32;
             }
-            scored.push((order_score, c));
+            scored.push(order_score, c);
         }
 
         if !immediate_wins.is_empty() {
@@ -208,12 +252,7 @@ impl<'a> AlphaBetaCtx<'a> {
             return forced_blocks;
         }
 
-        scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-        scored
-            .into_iter()
-            .take(self.limits.candidate_cap)
-            .map(|(_, c)| c)
-            .collect()
+        scored.finish()
     }
 
     fn pvs(
@@ -521,5 +560,99 @@ pub fn search_alpha_beta(
         is_exact_mate: best_score.abs() >= MATE_SCORE - 200,
         principal_variation: pv,
         top_candidates,
+    }
+}
+
+#[cfg(test)]
+mod rank_selection_tests {
+    use super::*;
+    use std::io::Write;
+
+    fn literal(input: &[(i32, Coord)], cap: usize) -> Vec<Coord> {
+        let mut scored = input.to_vec();
+        scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        scored.into_iter().take(cap).map(|(_, c)| c).collect()
+    }
+
+    fn bounded(input: &[(i32, Coord)], cap: usize) -> Vec<Coord> {
+        let mut ranks = CandidateRanks::new(cap, input.len());
+        for &(score, coord) in input {
+            ranks.push(score, coord);
+            if ranks.sparse {
+                assert!(ranks.heap.len() <= cap);
+                assert!(ranks.all.is_empty());
+            }
+        }
+        ranks.finish()
+    }
+
+    fn cohort(seed: u32) -> Vec<(i32, Coord)> {
+        let mut x = seed;
+        (0..361usize).map(|i| {
+            x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+            ((x % 97) as i32 - 48, Coord::new((i / 19) as u8, (i % 19) as u8))
+        }).collect()
+    }
+
+    #[test]
+    fn bounded_ranking_matches_exact_legacy_order() {
+        let mut count = 0;
+        for seed in 0..64 {
+            let input = cohort(seed);
+            for n in [0, 1, 13, 64, 180, 361] {
+                for cap in [0, 1, 3, 20, 90, 180, 361, 500] {
+                    let rows = &input[..n];
+                    assert_eq!(bounded(rows, cap), literal(rows, cap));
+                    count += 1;
+                }
+            }
+        }
+        writeln!(std::io::stdout().lock(), "bounded PVS exact ranking cases: {count}").unwrap();
+    }
+
+    #[test]
+    fn bounded_ranking_paired_medians() {
+        let input = cohort(7101);
+        for cap in [20, 180] {
+            let expected = literal(&input, cap);
+            let old = || literal(std::hint::black_box(&input), cap);
+            // Measure production selection without per-row diagnostic assertions.
+            let new = || {
+                let mut ranks = CandidateRanks::new(cap, input.len());
+                for &(score, coord) in std::hint::black_box(&input) {
+                    ranks.push(score, coord);
+                }
+                ranks.finish()
+            };
+            assert_eq!(old(), new());
+            let measure = |f: &dyn Fn() -> Vec<Coord>| {
+                let start = Instant::now();
+                let mut actual = Vec::new();
+                for _ in 0..128 {
+                    actual = std::hint::black_box(f());
+                }
+                let micros = start.elapsed().as_micros();
+                assert_eq!(actual, expected);
+                micros
+            };
+            let _ = measure(&old);
+            let _ = measure(&new);
+            let mut before = Vec::new();
+            let mut after = Vec::new();
+            for pass in 0..6 {
+                if pass % 2 == 0 {
+                    before.push(measure(&old));
+                    after.push(measure(&new));
+                } else {
+                    after.push(measure(&new));
+                    before.push(measure(&old));
+                }
+            }
+            before.sort_unstable();
+            after.sort_unstable();
+            writeln!(std::io::stdout().lock(),
+                "PVS ranking n=361 cap={cap}: paired median {} -> {} us (128 selections)",
+                before[3], after[3]).unwrap();
+        }
     }
 }
