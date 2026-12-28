@@ -248,12 +248,19 @@ pub fn decode_compact_fen(fen: &str) -> Result<GameState, CoreError> {
             "impossible stone balance in FEN: Black={b_cnt}, White={w_cnt}"
         )));
     }
-    if board.has_winning_line(Color::Black).is_some()
-        && board.has_winning_line(Color::White).is_some()
-    {
+    let black_wins = board.has_winning_line(Color::Black).is_some();
+    let white_wins = board.has_winning_line(Color::White).is_some();
+    if black_wins && white_wins {
         return Err(CoreError::InconsistentPosition(
             "simultaneous winning lines for both colors in FEN".to_string(),
         ));
+    }
+
+    // A compact record has no terminal outcome witness. A winning line or
+    // exhausted board cannot become an active position merely by changing
+    // the phase tag to "normal".
+    if black_wins || white_wins || board.is_full() {
+        return Err(CoreError::TerminalContinuation);
     }
 
     let active_seat = match to_move_color {
