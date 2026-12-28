@@ -155,13 +155,22 @@ impl DiffTape {
 
     /// Truncates the tape back to `target_ply`, reverting `board` cleanly.
     pub fn truncate_to(&mut self, board: &mut Board, target_ply: usize) -> Result<(), CoreError> {
-        while self.deltas.len() > target_ply {
-            if let Some(delta) = self.deltas.pop() {
-                let ply = delta.ply;
-                delta.apply_backward(board, self.profile_id)?;
-                self.checkpoints.remove(&ply);
-            }
+        if target_ply > self.deltas.len() {
+            return Err(CoreError::RecordParse(format!(
+                "requested ply {} exceeds tape length {}",
+                target_ply,
+                self.deltas.len()
+            )));
         }
+        // A failed rewind must not remove any moves or checkpoints, nor
+        // leave the caller's board at an intermediate position.
+        let mut candidate = board.clone();
+        for delta in self.deltas[target_ply..].iter().rev() {
+            delta.apply_backward(&mut candidate, self.profile_id)?;
+        }
+        self.deltas.truncate(target_ply);
+        self.checkpoints.retain(|&ply, _| ply <= target_ply);
+        *board = candidate;
         Ok(())
     }
 
