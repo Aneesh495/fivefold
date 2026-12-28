@@ -588,9 +588,9 @@ mod rank_selection_tests {
 
     fn cohort(seed: u32) -> Vec<(i32, Coord)> {
         let mut x = seed;
-        (0..361).map(|i| {
+        (0..361usize).map(|i| {
             x = x.wrapping_mul(1664525).wrapping_add(1013904223);
-            ((x % 97) as i32 - 48, Coord::new(i / 19, i % 19))
+            ((x % 97) as i32 - 48, Coord::new((i / 19) as u8, (i % 19) as u8))
         }).collect()
     }
 
