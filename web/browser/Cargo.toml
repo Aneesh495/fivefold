@@ -1,0 +1,24 @@
+[package]
+name = "fivefold-browser"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fivefold-core = { path = "../../crates/fivefold-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.105"
+getrandom = { version = "0.2", features = ["js"] }
+
+[profile.release]
+lto = "thin"
+opt-level = 3

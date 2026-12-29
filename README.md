@@ -10,6 +10,12 @@ Fivefold is a Gomoku and Renju tactical analysis engine, threat-space proof gene
 - **RIF Renju Soosyrv-8 (`renju-rif-soosyrv8`)**: Official RIF Soosyrv-8 opening sequence (stones 1-3, Swap choice, white 4th move, D4-distinct 5th-move proposals, second swap decision).
 - **Bounded Exact Small Boards (`5x5-freestyle`, `7x7-freestyle`, `9x9-freestyle`, `9x9-exact5`)**: Exact endgame and proof targets.
 
+## Local browser rules lab
+
+The browser-only build in `web/browser` uses the original Rust rules core compiled to WebAssembly. It supports local two-seat game actions, rule profiles, native opening choices and undo, per-square legality explanations, tactical candidate priorities, and spatial analysis. It does not claim to include the full desktop search/model/proof or server sessions. No data leaves the browser.
+
+Run `cargo test --locked --manifest-path web/browser/Cargo.toml` to test the adapter, then `sh web/browser/build.sh` with the wasm32 target and wasm-bindgen CLI 0.2.105 installed. Serve `web/browser/dist` locally. Production browser checks are separate from the native workspace suite.
+
 ## Quick Start
 
 ```bash
