@@ -39,7 +39,7 @@ const {chromium}=require("playwright");
    await page.waitForFunction(()=>document.getElementById("phase").textContent==="Normal Play");
    await page.locator("#spatial").click();
    await page.waitForFunction(()=>document.getElementById("spatial-result").textContent.includes("clusters"));
-   await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await page.setViewportSize({width:390,height:844});const geometry=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll("body *")].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>({tag:e.tagName,id:e.id,cls:String(e.className),right:Math.round(e.getBoundingClientRect().right)}))}));assert(geometry.scroll<=geometry.width,JSON.stringify(geometry));
    assert.deepEqual(errors,[]);
    console.log((production?"Production":"Local")+" browser: native WASM play, win, ranked candidate, undo, occupied inspection, Swap2, spatial and mobile.");
  }finally{await browser.close();server?.kill();}
