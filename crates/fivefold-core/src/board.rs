@@ -163,22 +163,21 @@ impl Board {
             Color::Black => (b, w),
             Color::White => (w, b),
         };
-        let mut friendly = 0u16;
-        let mut blocked = 0u16;
-        for k in 0..LineWindow::LEN {
-            let rel = (k as isize) - (LineWindow::CENTER as isize);
-            let p = (pos as isize) + rel;
-            if p < 0 || p >= (len as isize) {
-                blocked |= 1u16 << k;
+        // Project all three aligned bitfields together rather than scanning
+        // 13 positions. The projected valid span supplies the border mask.
+        const WINDOW_MASK: u32 = (1 << LineWindow::LEN) - 1;
+        let project = |bits: u32| -> u16 {
+            let shifted = if pos >= LineWindow::CENTER {
+                bits >> (pos - LineWindow::CENTER)
             } else {
-                let bit = 1u32 << (p as usize);
-                if (friendly_bits & bit) != 0 {
-                    friendly |= 1u16 << k;
-                } else if (opp_bits & bit) != 0 {
-                    blocked |= 1u16 << k;
-                }
-            }
-        }
+                bits << (LineWindow::CENTER - pos)
+            };
+            (shifted & WINDOW_MASK) as u16
+        };
+        let valid = project((1u32 << len) - 1);
+        let friendly = project(friendly_bits) & valid;
+        let blocked = (project(opp_bits) & valid & !friendly)
+            | ((WINDOW_MASK as u16) & !valid);
         LineWindow { friendly, blocked }
     }
 

@@ -512,3 +512,62 @@ fn fuzz_incremental_board_and_renju_against_slow_oracle() {
         winning_line: vec![],
     };
 }
+
+#[test]
+fn projected_line_windows_match_literal_board_cells() {
+    use fivefold_core::{Direction, LineWindow, WinRule};
+
+    fn check(board: &Board) {
+        let n = board.size();
+        for row in 0..n {
+            for col in 0..n {
+                let center = Coord::new(row, col);
+                for direction in Direction::ALL {
+                    let (dr, dc) = direction.delta();
+                    for color in [Color::Black, Color::White] {
+                        let mut expected = LineWindow::empty();
+                        for i in 0..LineWindow::LEN {
+                            let step = i as i16 - LineWindow::CENTER as i16;
+                            match center.step(dr, dc, step, n).map(|p| board.get(p)) {
+                                Some(Cell::Empty) => {}
+                                Some(Cell::Stone(c)) if c == color => {
+                                    expected.friendly |= 1u16 << i;
+                                }
+                                _ => expected.blocked |= 1u16 << i,
+                            }
+                        }
+                        assert_eq!(
+                            board.line_window(center, direction, color),
+                            expected,
+                            "size={n}, center={center:?}, direction={direction:?}, color={color:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    let mut rng = StdRng::seed_from_u64(20261229);
+    for n in 5..=19 {
+        let mut board = Board::new(n, WinRule::FiveOrMore, WinRule::FiveOrMore).unwrap();
+        check(&board);
+        let mut stones = Vec::new();
+        for row in 0..n {
+            for col in 0..n {
+                let c = Coord::new(row, col);
+                let color = match rng.gen_range(0..3) {
+                    0 => Color::Black,
+                    1 => Color::White,
+                    _ => continue,
+                };
+                board.place_stone(c, color).unwrap();
+                stones.push(c);
+            }
+        }
+        check(&board);
+        for c in stones.iter().step_by(3) {
+            board.remove_stone(*c).unwrap();
+        }
+        check(&board);
+    }
+}
