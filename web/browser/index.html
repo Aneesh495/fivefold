@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fivefold — native rules lab</title><link rel="stylesheet" href="./lab.css"></head>
+<body>
+<header><div><p class="eyebrow">FIVEFOLD / RULES LAB</p><h1>Every move has a reason.</h1><p>Play and inspect Gomoku and Renju using the original Rust rules engine, running locally in WebAssembly.</p></div><a href="https://github.com/Aneesh495/fivefold">Source on GitHub ↗</a></header>
+<main>
+<section class="board-panel" aria-label="Play board">
+<div class="toolbar"><label>Rule profile <select id="profile" disabled></select></label><button id="reset" disabled>New game</button><button id="undo" disabled>Undo</button></div>
+<div id="metadata"><span id="phase">Loading native rules…</span><span id="turn"></span></div>
+<div id="board" role="grid" aria-label="Gomoku board"></div>
+<div class="toolbar"><label class="toggle"><input id="inspect" type="checkbox"> Inspect instead of play</label><button id="propose" hidden>Submit proposed fifth moves</button></div>
+<div id="choices" class="choices" aria-label="Opening decisions"></div>
+<div id="status" role="status" aria-live="polite">Starting browser engine…</div>
+</section>
+<aside>
+<section><p class="eyebrow">POSITION</p><h2 id="rule-name">Native rules</h2><p id="rule-version"></p><ul id="limits"></ul><p id="outcome"></p></section>
+<section><p class="eyebrow">EXPLANATION</p><h2>Inspect an intersection</h2><p id="explanation">Enable Inspect and select a square to see its legality and witnesses.</p><ul id="evidence"></ul></section>
+<section><p class="eyebrow">ANALYSIS</p><h2>Tactical candidates</h2><button id="candidates" disabled>Rank legal candidates</button><p class="muted">Native bounded candidate ranking, not minimax or a proof of a win.</p><ol id="ranked"></ol><button id="spatial" disabled>Analyze spatial structure</button><p id="spatial-result"></p></section>
+<section><p class="eyebrow">HISTORY</p><h2>Actions</h2><ol id="history"></ol><p class="muted">Local two-seat play. Full search, ML, proof verification and server features remain in the desktop workbench.</p></section>
+</aside></main>
+<script type="module" src="./lab.js"></script>
+</body></html>

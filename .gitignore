@@ -8,3 +8,7 @@
 *.tmp
 .DS_Store
 .env
+
+/web/browser/target/
+/web/browser/dist/
+/web/browser/node_modules/
