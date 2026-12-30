@@ -84,6 +84,76 @@ pub fn canonical_stones_signature(stones: &[(Coord, Color)], board_size: u8) -> 
     best.unwrap_or_default()
 }
 
+/// Reuse the unchanged portion of each transformed opening. Inserting one
+/// stone into the already ordered transformed sequence yields exactly the
+/// same canonical string as sorting the complete augmented board. This is
+/// deliberately not just an orbit of the base board's stabilizer.
+pub(crate) struct D4AugmentationSignatures {
+    size: u8,
+    variants: Vec<(Symmetry, Vec<(u8, u8, u8)>, String, Vec<usize>)>,
+}
+
+impl D4AugmentationSignatures {
+    pub(crate) fn new(stones: &[(Coord, Color)], size: u8) -> Self {
+        let variants = Symmetry::ALL
+            .into_iter()
+            .map(|sym| {
+                let mut transformed: Vec<_> = stones
+                    .iter()
+                    .map(|&(c, color)| (sym.apply(c, size), color))
+                    .collect();
+                transformed.sort_by_key(|&(c, color)| (c.row, c.col, color as u8));
+                let mut text = String::new();
+                let mut offsets = Vec::with_capacity(transformed.len());
+                let mut keys = Vec::with_capacity(transformed.len());
+                for (c, color) in transformed {
+                    if !text.is_empty() {
+                        text.push(',');
+                    }
+                    offsets.push(text.len());
+                    keys.push((c.row, c.col, color as u8));
+                    let tag = if color == Color::Black { 'B' } else { 'W' };
+                    text.push_str(&format!("{tag}:{}", c.to_algebraic(size)));
+                }
+                (sym, keys, text, offsets)
+            })
+            .collect();
+        Self { size, variants }
+    }
+
+    pub(crate) fn with_stone(&self, coord: Coord, color: Color) -> String {
+        let mut best = None;
+        let tag = if color == Color::Black { 'B' } else { 'W' };
+        for (sym, keys, text, offsets) in &self.variants {
+            let c = sym.apply(coord, self.size);
+            let key = (c.row, c.col, color as u8);
+            let index = keys.partition_point(|existing| *existing < key);
+            let token = format!("{tag}:{}", c.to_algebraic(self.size));
+            let sig = if keys.is_empty() {
+                token
+            } else {
+                let mut sig = String::with_capacity(text.len() + token.len() + 1);
+                if index == keys.len() {
+                    sig.push_str(text);
+                    sig.push(',');
+                    sig.push_str(&token);
+                } else {
+                    let offset = offsets[index];
+                    sig.push_str(&text[..offset]);
+                    sig.push_str(&token);
+                    sig.push(',');
+                    sig.push_str(&text[offset..]);
+                }
+                sig
+            };
+            if best.as_ref().map_or(true, |value: &String| sig < *value) {
+                best = Some(sig);
+            }
+        }
+        best.unwrap_or_default()
+    }
+}
+
 /// Checks whether two stone positions are equivalent under any D4 board symmetry.
 pub fn positions_equivalent_d4(a: &Board, b: &Board) -> bool {
     if a.size() != b.size() || a.stone_count() != b.stone_count() {
@@ -158,6 +228,7 @@ pub fn validate_soosyrv_proposals_distinct(
             }
         }
     }
+    let signatures = D4AugmentationSignatures::new(&base_stones, n);
     let mut seen_sigs = HashSet::new();
     let mut seen_coords = HashSet::new();
     let mut accepted = Vec::with_capacity(proposals.len());
@@ -181,9 +252,7 @@ pub fn validate_soosyrv_proposals_distinct(
                 detail: format!("duplicate proposal square {}", cand.to_algebraic(n)),
             });
         }
-        let mut with_cand = base_stones.clone();
-        with_cand.push((cand, Color::Black));
-        let sig = canonical_stones_signature(&with_cand, n);
+        let sig = signatures.with_stone(cand, Color::Black);
         if !seen_sigs.insert(sig) {
             return Err(CoreError::OpeningConstraint {
                 coord: cand,
@@ -217,15 +286,14 @@ pub fn filter_distinct_d4_proposals(board: &Board, candidates: &[Coord]) -> Vec<
             }
         }
     }
+    let signatures = D4AugmentationSignatures::new(&base_stones, n);
     let mut seen_sigs = HashSet::new();
     let mut out = Vec::new();
     for &cand in candidates {
         if cand.row >= n || cand.col >= n || board.get(cand) != Cell::Empty {
             continue;
         }
-        let mut trial = base_stones.clone();
-        trial.push((cand, Color::Black));
-        let sig = canonical_stones_signature(&trial, n);
+        let sig = signatures.with_stone(cand, Color::Black);
         if seen_sigs.insert(sig) {
             out.push(cand);
         }
@@ -306,4 +374,90 @@ pub fn catalog_rif_openings_with_signatures() -> Vec<(RifOpeningEntry, String)> 
             (entry, sig)
         })
         .collect()
+}
+
+
+#[cfg(test)]
+mod augmentation_signature_tests {
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    fn cached_d4_augmentation_matches_literal_signatures() {
+        let mut state = 2135u32;
+        let mut comparisons = 0usize;
+        for size in [5u8, 9, 15, 19] {
+            let cells = usize::from(size) * usize::from(size);
+            for _ in 0..32 {
+                let mut base = Vec::new();
+                let mut candidates = Vec::new();
+                for i in 0..cells {
+                    state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                    let coord = Coord::from_index(i, size);
+                    match (state >> 24) % 4 {
+                        0 => base.push((coord, Color::Black)),
+                        1 => base.push((coord, Color::White)),
+                        _ => candidates.push(coord),
+                    }
+                }
+                let cached = D4AugmentationSignatures::new(&base, size);
+                for &coord in &candidates {
+                    for color in [Color::Black, Color::White] {
+                        let mut augmented = base.clone();
+                        augmented.push((coord, color));
+                        assert_eq!(
+                            cached.with_stone(coord, color),
+                            canonical_stones_signature(&augmented, size)
+                        );
+                        comparisons += 1;
+                    }
+                }
+            }
+        }
+        assert!(comparisons > 20000);
+        let size = 19;
+        let base = (0..72)
+            .map(|i| (Coord::from_index(i, size), if i % 2 == 0 { Color::Black } else { Color::White }))
+            .collect::<Vec<_>>();
+        let candidates = (72..361).map(|i| Coord::from_index(i, size)).collect::<Vec<_>>();
+        let literal = || {
+            candidates.iter().map(|&coord| {
+                let mut augmented = base.clone();
+                augmented.push((coord, Color::Black));
+                canonical_stones_signature(&augmented, size)
+            }).collect::<Vec<_>>()
+        };
+        let shared = || {
+            let cached = D4AugmentationSignatures::new(&base, size);
+            candidates.iter().map(|&coord| cached.with_stone(coord, Color::Black)).collect::<Vec<_>>()
+        };
+        let mut literal_times = Vec::new();
+        let mut shared_times = Vec::new();
+        for i in 0..5 {
+            let (expected, actual) = if i % 2 == 0 {
+                let start = Instant::now();
+                let expected = literal();
+                literal_times.push(start.elapsed().as_micros());
+                let start = Instant::now();
+                let actual = shared();
+                shared_times.push(start.elapsed().as_micros());
+                (expected, actual)
+            } else {
+                let start = Instant::now();
+                let actual = shared();
+                shared_times.push(start.elapsed().as_micros());
+                let start = Instant::now();
+                let expected = literal();
+                literal_times.push(start.elapsed().as_micros());
+                (expected, actual)
+            };
+            assert_eq!(actual, expected);
+        }
+        literal_times.sort_unstable();
+        shared_times.sort_unstable();
+        let old_transforms = 8 * (base.len() + 1) * candidates.len();
+        let shared_transforms = 8 * (base.len() + candidates.len());
+        assert_eq!((old_transforms, shared_transforms), (168776, 2888));
+        println!("D4 augmentation: {comparisons} literal signature comparisons; {old_transforms} original transforms vs {shared_transforms} cached; median native microseconds {} vs {}", literal_times[2], shared_times[2]);
+    }
 }
