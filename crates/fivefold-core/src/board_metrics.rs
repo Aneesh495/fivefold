@@ -131,7 +131,23 @@ pub fn extension_frontier(board: &Board, color: Color) -> Vec<Coord> {
 
 /// Evaluates an exponential influence diffusion field across all empty squares on `board`.
 pub fn compute_influence_heatmap(board: &Board) -> Vec<InfluenceCell> {
+    influence_heatmap_with_work(board).0
+}
+
+// A board has finitely many squared lattice distances. Memoize the exact
+// scalar kernel, retaining the original per-color summation order and f32
+// rounding. The work count records actual exponential evaluations.
+fn influence_heatmap_with_work(board: &Board) -> (Vec<InfluenceCell>, usize) {
     let n = board.size();
+    let max_delta = usize::from(n - 1);
+    let mut kernel = vec![None; 2 * max_delta * max_delta + 1];
+    let mut evaluations = 0usize;
+    let mut weight = |d2: usize| -> f32 {
+        *kernel[d2].get_or_insert_with(|| {
+            evaluations += 1;
+            (-(d2 as f32) / 5.5).exp()
+        })
+    };
     let mut black_stones = Vec::new();
     let mut white_stones = Vec::new();
 
@@ -156,16 +172,14 @@ pub fn compute_influence_heatmap(board: &Board) -> Vec<InfluenceCell> {
             let mut b_f = 0.0f32;
             let mut w_f = 0.0f32;
             for &bs in &black_stones {
-                let dr = f32::from(coord.row) - f32::from(bs.row);
-                let dc = f32::from(coord.col) - f32::from(bs.col);
-                let d2 = dr * dr + dc * dc;
-                b_f += (-d2 / 5.5).exp();
+                let dr = i32::from(coord.row) - i32::from(bs.row);
+                let dc = i32::from(coord.col) - i32::from(bs.col);
+                b_f += weight((dr * dr + dc * dc) as usize);
             }
             for &ws in &white_stones {
-                let dr = f32::from(coord.row) - f32::from(ws.row);
-                let dc = f32::from(coord.col) - f32::from(ws.col);
-                let d2 = dr * dr + dc * dc;
-                w_f += (-d2 / 5.5).exp();
+                let dr = i32::from(coord.row) - i32::from(ws.row);
+                let dc = i32::from(coord.col) - i32::from(ws.col);
+                w_f += weight((dr * dr + dc * dc) as usize);
             }
             cells.push(InfluenceCell {
                 coord,
@@ -181,7 +195,7 @@ pub fn compute_influence_heatmap(board: &Board) -> Vec<InfluenceCell> {
             .partial_cmp(&a.net_field.abs())
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-    cells
+    (cells, evaluations)
 }
 
 fn center_of_mass(board: &Board, color: Color) -> Option<(f32, f32)> {
@@ -224,5 +238,80 @@ pub fn analyze_board_spatial(board: &Board, top_k: usize) -> SpatialBoardReport 
         center_mass_white: center_of_mass(board, Color::White),
         net_territorial_balance,
         top_influence_squares: heatmap,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profile::WinRule;
+
+    // Literal prior computation: every stone-square pair performs exp.
+    // Preserve its order and compare every field's IEEE-754 bits.
+    fn literal(board: &Board) -> (Vec<InfluenceCell>, usize) {
+        let n=board.size();
+        let mut cells=Vec::new();
+        let mut count=0;
+        for r in 0..n {
+            for c in 0..n {
+                let coord=Coord::new(r,c);
+                if board.get(coord)!=Cell::Empty { continue; }
+                let mut fields=[0.0f32;2];
+                for sr in 0..n {
+                    for sc in 0..n {
+                        let color=match board.get(Coord::new(sr,sc)) {
+                            Cell::Stone(Color::Black)=>0,
+                            Cell::Stone(Color::White)=>1,
+                            Cell::Empty=>continue,
+                        };
+                        let dr=f32::from(r)-f32::from(sr);
+                        let dc=f32::from(c)-f32::from(sc);
+                        fields[color]+=(-(dr*dr+dc*dc)/5.5).exp();
+                        count+=1;
+                    }
+                }
+                cells.push(InfluenceCell { coord,black_field:fields[0],white_field:fields[1],
+                    net_field:fields[0]-fields[1] });
+            }
+        }
+        cells.sort_by(|a,b| b.net_field.abs().partial_cmp(&a.net_field.abs()).unwrap());
+        (cells,count)
+    }
+
+    #[test]
+    fn radial_kernel_reuse_preserves_all_heatmap_bits_and_reduces_exp_visits() {
+        let (mut old_total,mut new_total,mut cell_total)=(0,0,0);
+        for n in [9u8,15,19] {
+            for seed in 0..24u64 {
+                let mut board=Board::new(n,WinRule::FiveOrMore,WinRule::FiveOrMore).unwrap();
+                for i in 0..usize::from(n)*usize::from(n) {
+                    let v=((i as u64*1103515245+seed*12345)&0xffffffff)%13;
+                    if v<4 {
+                        let color=if v%2==0 {Color::Black} else {Color::White};
+                        board.place_stone(Coord::from_index(i,n),color).unwrap();
+                    }
+                }
+                let (expected,old)=literal(&board);
+                let (actual,new)=influence_heatmap_with_work(&board);
+                assert_eq!(actual.len(),expected.len());
+                for (a,b) in actual.iter().zip(&expected) {
+                    assert_eq!(a.coord,b.coord);
+                    assert_eq!(a.black_field.to_bits(),b.black_field.to_bits());
+                    assert_eq!(a.white_field.to_bits(),b.white_field.to_bits());
+                    assert_eq!(a.net_field.to_bits(),b.net_field.to_bits());
+                }
+                assert!(new<=2*usize::from(n-1).pow(2)+1);
+                old_total+=old;
+                new_total+=new;
+                cell_total+=actual.len();
+            }
+        }
+        assert!(old_total>new_total*100);
+        let empty=Board::new(15,WinRule::FiveOrMore,WinRule::FiveOrMore).unwrap();
+        let (cells,work)=influence_heatmap_with_work(&empty);
+        assert_eq!(cells.len(),225);
+        assert_eq!(work,0);
+        assert!(cells.iter().all(|c| c.net_field==0.0));
+        println!("radial heatmap: {cell_total} exact cells across 72 boards, exp evaluations {old_total} -> {new_total}");
     }
 }

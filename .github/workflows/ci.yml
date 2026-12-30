@@ -48,6 +48,9 @@ jobs:
       - name: Run full workspace unit and integration tests
         run: cargo test --locked --workspace
 
+      - name: Capture exact radial heatmap kernel reuse
+        run: cargo test --locked -p fivefold-core radial_kernel_reuse_preserves_all_heatmap_bits_and_reduces_exp_visits -- --nocapture
+
       - name: Verify standalone finite-word package and relocated native CLI
         run: python3 research/finite-word-study/acceptance.py
 
