@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::board::Board;
 use crate::coord::{Cell, Color, Coord, Symmetry};
 use crate::opening::GameState;
-use crate::opening_validator::canonical_stones_signature;
+use crate::opening_validator::D4AugmentationSignatures;
 use crate::patterns::LinePattern;
 use crate::profile::RuleProfile;
 use crate::renju::evaluate_black_move_renju;
@@ -199,12 +199,11 @@ fn deduplicate_candidates_d4(
             }
         }
     }
+    let signatures = D4AugmentationSignatures::new(&base_stones, n);
     let mut seen_sigs = HashSet::new();
     let mut kept = Vec::with_capacity(candidates.len());
     for cand in candidates {
-        let mut with_move = base_stones.clone();
-        with_move.push((cand.coord, next_color));
-        let sig = canonical_stones_signature(&with_move, n);
+        let sig = signatures.with_stone(cand.coord, next_color);
         if seen_sigs.insert(sig) {
             kept.push(cand);
         }
