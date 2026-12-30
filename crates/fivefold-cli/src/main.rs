@@ -457,6 +457,8 @@ async fn run(cli: Cli) -> Result<(), String> {
             for (id, passed, cert) in bench {
                 if passed {
                     passed_count += 1;
+                } else {
+                    eprintln!("Motif proof failed: {id}: {:?}", cert.status);
                 }
                 let audit = audit_proof_certificate_structure(&cert);
                 fs::write(out.join(format!("{id}_audit.md")), &audit.markdown_summary)
